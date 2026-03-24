@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { Category, CategoryPayload, deleteCategory, fetchAllCategories, saveCategory } from "../../../lib/api";
 
 const { Title, Text } = Typography;
-const EMPTY_CATEGORY: CategoryPayload = { name: "", isActive: true };
+const EMPTY_CATEGORY: CategoryPayload = { name: "", isCore: false, isActive: true };
 
 export function CategoriesPage() {
   const queryClient = useQueryClient();
@@ -73,8 +73,9 @@ export function CategoriesPage() {
       parentCategoryId: category.parentCategoryId,
       description: category.description,
       imageUrl: category.imageUrl,
+      displayOrder: category.displayOrder ?? 0,
+      isCore: category.isCore,
       isActive: category.isActive,
-      displayOrder: 0,
     });
     setOpen(true);
   };
@@ -86,6 +87,7 @@ export function CategoriesPage() {
       description: values.description || undefined,
       imageUrl: values.imageUrl || undefined,
       displayOrder: values.displayOrder ?? 0,
+      isCore: values.isCore ?? false,
       isActive: values.isActive ?? true,
     };
     saveMutation.mutate({ id: editingId ?? undefined, payload });
@@ -110,6 +112,12 @@ export function CategoriesPage() {
         record.parentCategoryId
           ? categories.find((c) => c.categoryId === record.parentCategoryId)?.categoryName || record.parentCategoryId
           : "-",
+    },
+    {
+      title: "Core",
+      dataIndex: "isCore",
+      key: "isCore",
+      render: (isCore: boolean) => isCore ? <Text type="success">Yes</Text> : <Text type="secondary">No</Text>,
     },
     {
       title: "Active",
@@ -208,6 +216,10 @@ export function CategoriesPage() {
 
           <Form.Item name="displayOrder" label="Display Order">
             <InputNumber min={0} style={{ width: "100%" }} />
+          </Form.Item>
+
+          <Form.Item name="isCore" label="Core Category" valuePropName="checked">
+            <Switch />
           </Form.Item>
 
           <Form.Item name="isActive" label="Active" valuePropName="checked">

@@ -48,6 +48,7 @@ export type Product = {
   status?: string;
   viewCount?: number;
   categoryId: number;
+  categoryIds?: number[];
   categoryName?: string;
   sellerId: number;
   sellerName?: string;
@@ -81,11 +82,13 @@ export type ProductQueryParams = PaginationParams & {
 };
 
 export type ProductImagePayload = {
-  imageUrl: string;
+  id?: number;
+  imageUrl?: string;
   thumbnailUrl?: string;
   altText?: string;
-  displayOrder: number;
-  isPrimary: boolean;
+  displayOrder?: number;
+  isPrimary?: boolean;
+  isDeleted?: boolean;
 };
 
 export type ProductCreatePayload = {
@@ -93,7 +96,7 @@ export type ProductCreatePayload = {
   description?: string;
   price: number;
   stock: number;
-  categoryId: number;
+  categoryIds: number[];
   imageUrl?: string;
   images?: ProductImagePayload[];
   brand?: string;
@@ -106,17 +109,18 @@ export type ProductUpdatePayload = {
   description?: string;
   price?: number;
   stock?: number;
-  categoryId?: number;
+  categoryIds?: number[];
   imageUrl?: string;
   images?: ProductImagePayload[];
   brand?: string;
   weightKg?: number;
   dimensionsCm?: string;
   status?: string;
+  slug?: string;
 };
 
 const unwrapData = <T>(response: ApiResponse<T> | Record<string, any>): T | undefined => {
-  return response?.data ?? response?.Data;
+  return (response as any)?.data ?? (response as any)?.Data;
 };
 
 const buildQueryString = (params?: Record<string, unknown>): string => {
@@ -206,6 +210,9 @@ const mapProduct = (product: any): Product => {
       ? 1
       : 0;
 
+  const rawCategoryIds = product?.categoryIds ?? product?.CategoryIds;
+  const categoryId = product?.categoryId ?? product?.CategoryId ?? (Array.isArray(rawCategoryIds) ? rawCategoryIds[0] : 0) ?? 0;
+
   return {
     id: product?.id ?? product?.Id ?? 0,
     name: product?.name ?? product?.Name ?? "",
@@ -226,7 +233,8 @@ const mapProduct = (product: any): Product => {
     dimensionsCm: product?.dimensionsCm ?? product?.DimensionsCm,
     status: product?.status ?? product?.Status,
     viewCount: product?.viewCount ?? product?.ViewCount ?? 0,
-    categoryId: product?.categoryId ?? product?.CategoryId ?? 0,
+    categoryId,
+    categoryIds: Array.isArray(rawCategoryIds) ? rawCategoryIds : categoryId ? [categoryId] : [],
     categoryName: product?.categoryName ?? product?.CategoryName,
     sellerId: product?.sellerId ?? product?.SellerId ?? 0,
     sellerName: product?.sellerName ?? product?.SellerName,
@@ -238,7 +246,7 @@ const mapProduct = (product: any): Product => {
 const buildProductCreatePayload = (payload: ProductCreatePayload) => ({
   name: payload.name,
   description: payload.description,
-  categoryId: payload.categoryId,
+  categoryIds: payload.categoryIds,
   brand: payload.brand,
   weightKg: payload.weightKg,
   dimensionsCm: payload.dimensionsCm,
@@ -248,8 +256,9 @@ const buildProductCreatePayload = (payload: ProductCreatePayload) => ({
 
 const buildProductUpdatePayload = (payload: ProductUpdatePayload) => ({
   name: payload.name,
+  slug: payload.slug,
   description: payload.description,
-  categoryId: payload.categoryId,
+  categoryIds: payload.categoryIds,
   brand: payload.brand,
   weightKg: payload.weightKg,
   dimensionsCm: payload.dimensionsCm,

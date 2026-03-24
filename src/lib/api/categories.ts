@@ -7,20 +7,23 @@ export type Category = {
   parentCategoryId?: number;
   description?: string;
   imageUrl?: string;
+  displayOrder?: number;
+  isCore: boolean;
   isActive: boolean;
 };
 
 export type CategoryPayload = {
-  name: string;
+  name?: string;
   parentCategoryId?: number;
   description?: string;
   imageUrl?: string;
   displayOrder?: number;
+  isCore?: boolean;
   isActive?: boolean;
 };
 
 const unwrapData = <T>(response: ApiResponse<T> | Record<string, any>): T | undefined => {
-  return response?.data ?? response?.Data;
+  return (response as any)?.data ?? (response as any)?.Data;
 };
 
 const mapCategory = (category: any): Category => ({
@@ -30,6 +33,8 @@ const mapCategory = (category: any): Category => ({
   parentCategoryId: category?.parentCategoryId ?? category?.ParentCategoryId,
   description: category?.description ?? category?.Description,
   imageUrl: category?.imageUrl ?? category?.ImageUrl,
+  displayOrder: category?.displayOrder ?? category?.DisplayOrder,
+  isCore: category?.isCore ?? category?.IsCore ?? false,
   isActive: category?.isActive ?? category?.IsActive ?? false,
 });
 
@@ -39,7 +44,7 @@ const mapCategoryList = (data: any): Category[] => {
 };
 
 export const fetchCategories = async (): Promise<Category[]> => {
-  const res = await api.get<ApiResponse<Category[]>>("/categories/active");
+  const res = await api.get<ApiResponse<Category[]>>("/categories?pageNumber=1&pageSize=1000");
   return mapCategoryList(unwrapData(res.data));
 };
 
