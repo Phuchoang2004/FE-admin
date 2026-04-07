@@ -35,7 +35,7 @@ export type UserPaginationParams = {
 };
 
 const unwrapData = <T>(response: ApiResponse<T> | Record<string, any>): T | undefined => {
-  return response?.data ?? response?.Data;
+  return response?.data 
 };
 
 const mapRoles = (roles: unknown): number[] => {

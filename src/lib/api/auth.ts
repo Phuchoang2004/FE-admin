@@ -61,11 +61,11 @@ export type UserUpdatePayload = {
 };
 
 const unwrapData = <T>(response: ApiResponse<T> | Record<string, any>): T | undefined => {
-  return response?.data ?? response?.Data;
+  return response?.data 
 };
 
 const unwrapMessage = (response: ApiResponse<unknown> | Record<string, any>): string | undefined => {
-  return response?.message ?? response?.Message;
+  return response?.message 
 };
 
 const mapRoles = (roles: unknown): number[] => {
