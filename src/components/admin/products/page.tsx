@@ -1,17 +1,54 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
-import { Button, Card, Col, Image, Input, Modal, Row, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
+import {
+  CheckCircleOutlined,
+  CloseCircleOutlined,
+  DeleteOutlined,
+  EyeOutlined,
+  ReloadOutlined,
+  SearchOutlined,
+  BranchesOutlined,
+  TagsOutlined,
+} from "@ant-design/icons";
+import {
+  Button,
+  Card,
+  Col,
+  Empty,
+  Image,
+  Input,
+  Modal,
+  Popconfirm,
+  Row,
+  Select,
+  Space,
+  Spin,
+  Table,
+  Tag,
+  Tooltip,
+  Typography,
+} from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { ImageWithFallback } from "../../shared/components/image-with-fallback";
 import { toast } from "sonner";
-import { fetchProductById, fetchProductSkusByProductId, fetchProducts, Product, updateProductStatus } from "../../../lib/api";
+import {
+  deleteProductSku,
+  fetchProductById,
+  fetchProductSkusByProductId,
+  fetchProducts,
+  Product,
+  ProductSku,
+  updateProductSku,
+  updateProductStatus,
+} from "../../../lib/api";
 
 const { Title, Text } = Typography;
 
 type ProductStatus = "active" | "inactive" | "draft" | "archived";
 type ProductStatusFilter = ProductStatus | "all";
 type ProductWithStatus = Product & { resolvedStatus: ProductStatus };
+type StatusMutationInput = { productId: number; status: "active" | "inactive"; cascadeToVariants?: boolean };
+type StatusMutationResult = { updatedProductIds: number[]; cascadeCount: number };
 
 const STATUS_OPTIONS: Array<{ value: ProductStatusFilter; label: string; color: string }> = [
   { value: "all", label: "All Statuses", color: "default" },
@@ -21,14 +58,54 @@ const STATUS_OPTIONS: Array<{ value: ProductStatusFilter; label: string; color: 
   { value: "archived", label: "Archived", color: "default" },
 ];
 
+const RESERVED_ATTR_KEYS = new Set([
+  "sellerSku",
+  "SellerSku",
+  "sellerSKU",
+  "SELLER_SKU",
+  "parentProductId",
+  "ParentProductId",
+]);
+
 const getStatusTag = (status: string | undefined) => {
   const normalized = (status ?? "inactive").toLowerCase();
   const found = STATUS_OPTIONS.find((option) => option.value === normalized);
-  return (
-    <Tag color={found?.color ?? "default"}>
-      {found?.label ?? normalized}
-    </Tag>
-  );
+  return <Tag color={found?.color ?? "default"}>{found?.label ?? normalized}</Tag>;
+};
+
+const parseVariantAttributes = (raw?: string): Record<string, unknown> => {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+};
+
+const formatVariantLabel = (sku: ProductSku): string => {
+  const attrs = parseVariantAttributes(sku.variantAttributes);
+  const user = Object.entries(attrs)
+    .filter(([key, value]) => !RESERVED_ATTR_KEYS.has(key) && typeof value !== "object")
+    .map(([key, value]) => `${key}: ${value}`);
+  if (user.length > 0) return user.join(" · ");
+  return sku.sellerSku || sku.sku || `SKU #${sku.skuId ?? ""}`;
+};
+
+const parseParentProductId = (variantAttributes?: string): number | undefined => {
+  if (!variantAttributes) return undefined;
+  try {
+    const parsed = JSON.parse(variantAttributes);
+    const candidate = parsed?.parentProductId ?? parsed?.ParentProductId;
+    if (typeof candidate === "number" && Number.isFinite(candidate) && candidate > 0) return candidate;
+    if (typeof candidate === "string") {
+      const parsedNumber = Number(candidate);
+      if (Number.isFinite(parsedNumber) && parsedNumber > 0) return parsedNumber;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
 };
 
 export function ProductsPage() {
@@ -38,6 +115,7 @@ export function ProductsPage() {
   const [selectedProductId, setSelectedProductId] = useState<number | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [expandedKeys, setExpandedKeys] = useState<readonly number[]>([]);
 
   const { data, isLoading, refetch } = useQuery<ProductWithStatus[]>({
     queryKey: ["admin-products-moderation"],
@@ -74,7 +152,8 @@ export function ProductsPage() {
             try {
               const skus = await fetchProductSkusByProductId(product.id);
               const defaultSku = skus.find((sku) => sku.isDefault) ?? skus[0];
-              const image = defaultSku?.images?.find((img) => img.isPrimary)?.imageUrl ?? defaultSku?.images?.[0]?.imageUrl;
+              const image =
+                defaultSku?.images?.find((img) => img.isPrimary)?.imageUrl ?? defaultSku?.images?.[0]?.imageUrl;
               if (image) {
                 product.imageUrl = image;
                 product.thumbnailUrl = image;
@@ -96,32 +175,80 @@ export function ProductsPage() {
     enabled: !!selectedProductId,
   });
 
-  const { data: selectedProductSkus = [], isLoading: isLoadingSkus } = useQuery({
-    queryKey: ["admin-product-skus", selectedProductId],
-    queryFn: () => fetchProductSkusByProductId(selectedProductId as number),
-    enabled: !!selectedProductId,
-  });
+  const selectedProductSkus = selectedProduct?.skus ?? [];
+
+  const findVariantChildrenOfProduct = async (parentProductId: number, candidates: ProductWithStatus[]) => {
+    const checks = await Promise.all(
+      candidates
+        .filter((candidate) => candidate.id !== parentProductId)
+        .map(async (candidate) => {
+          try {
+            const skus = await fetchProductSkusByProductId(candidate.id);
+            const defaultSku = skus.find((sku) => sku.isDefault) ?? skus[0];
+            const detectedParentId = parseParentProductId(defaultSku?.variantAttributes);
+            return detectedParentId === parentProductId ? candidate.id : null;
+          } catch {
+            return null;
+          }
+        }),
+    );
+    return checks.filter((id): id is number => id !== null);
+  };
 
   const updateStatusMutation = useMutation({
-    mutationFn: ({ productId, status }: { productId: number; status: "active" | "inactive" }) =>
-      updateProductStatus(productId, status),
-    onSuccess: (_, variables) => {
+    mutationFn: async ({
+      productId,
+      status,
+      cascadeToVariants = false,
+    }: StatusMutationInput): Promise<StatusMutationResult> => {
+      await updateProductStatus(productId, status);
+      const updatedProductIds = [productId];
+      let cascadeCount = 0;
+
+      if (status === "inactive" && cascadeToVariants) {
+        let isChildVariant = false;
+        try {
+          const targetSkus = await fetchProductSkusByProductId(productId);
+          const targetDefaultSku = targetSkus.find((sku) => sku.isDefault) ?? targetSkus[0];
+          isChildVariant = !!parseParentProductId(targetDefaultSku?.variantAttributes);
+        } catch {
+          // Keep non-cascade behavior if relationship check fails.
+        }
+
+        if (!isChildVariant) {
+          const candidates = data ?? [];
+          const variantChildIds = await findVariantChildrenOfProduct(productId, candidates);
+          if (variantChildIds.length > 0) {
+            await Promise.all(variantChildIds.map((childId) => updateProductStatus(childId, "inactive")));
+            updatedProductIds.push(...variantChildIds);
+            cascadeCount = variantChildIds.length;
+          }
+        }
+      }
+
+      return { updatedProductIds, cascadeCount };
+    },
+    onSuccess: (result, variables) => {
       const message =
         variables.status === "active"
           ? "Product approved and visible on buyer page."
+          : result.cascadeCount > 0
+          ? `Product denied and ${result.cascadeCount} variant(s) were auto-disabled.`
           : "Product denied and hidden from buyer page.";
       toast.success(message);
       queryClient.setQueryData<ProductWithStatus[]>(["admin-products-moderation"], (oldData) => {
         if (!oldData) return oldData;
         return oldData.map((item) =>
-          item.id === variables.productId
+          result.updatedProductIds.includes(item.id)
             ? { ...item, resolvedStatus: variables.status, status: variables.status }
             : item,
         );
       });
-      queryClient.setQueryData(["admin-product-detail", variables.productId], (oldData: any) =>
-        oldData ? { ...oldData, status: variables.status } : oldData,
-      );
+      result.updatedProductIds.forEach((updatedId) => {
+        queryClient.setQueryData(["admin-product-detail", updatedId], (oldData: any) =>
+          oldData ? { ...oldData, status: variables.status } : oldData,
+        );
+      });
     },
     onError: (error: any) => {
       const message =
@@ -131,6 +258,33 @@ export function ProductsPage() {
         "Unable to update product status";
       toast.error(message);
     },
+  });
+
+  const toggleSkuMutation = useMutation({
+    mutationFn: async (payload: { skuId: number; productId: number; isActive: boolean }) => {
+      return updateProductSku(payload.skuId, { isActive: payload.isActive });
+    },
+    onSuccess: async (_sku, variables) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin-product-skus", variables.productId] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-product-detail", variables.productId] }),
+      ]);
+      toast.success(variables.isActive ? "SKU approved" : "SKU denied");
+    },
+    onError: (err: any) => toast.error(err?.response?.data?.message || "Unable to update SKU"),
+  });
+
+  const deleteSkuMutation = useMutation({
+    mutationFn: (payload: { skuId: number; productId: number }) => deleteProductSku(payload.skuId),
+    onSuccess: async (_data, variables) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin-product-skus", variables.productId] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-product-detail", variables.productId] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-products-moderation"] }),
+      ]);
+      toast.success("SKU deleted");
+    },
+    onError: (err: any) => toast.error(err?.response?.data?.message || "Unable to delete SKU"),
   });
 
   const products = data ?? [];
@@ -156,8 +310,6 @@ export function ProductsPage() {
     if (!selectedProduct) return null;
     const defaultSku = selectedProductSkus.find((sku) => sku.isDefault) ?? selectedProductSkus[0];
     const images = (defaultSku?.images?.length ? defaultSku.images : selectedProduct.images) ?? [];
-    // Parent-child relation in this project is encoded in seller SKU format: PARENT-SUFFIX.
-    // Use seller SKU first (from variantAttributes), fallback to brand (seller page stores full SKU there).
     const selectedSkuValue = defaultSku?.sellerSku || selectedProduct.brand || selectedProduct.sku;
     const selectedSkuUpper = selectedSkuValue?.toUpperCase();
     const parent = selectedSkuUpper
@@ -180,11 +332,187 @@ export function ProductsPage() {
   }, [selectedProduct, selectedProductSkus, products]);
 
   const handleApprove = (productId: number) => {
-    updateStatusMutation.mutate({ productId, status: "active" });
+    updateStatusMutation.mutate({ productId, status: "active", cascadeToVariants: false });
   };
 
   const handleDeny = (productId: number) => {
-    updateStatusMutation.mutate({ productId, status: "inactive" });
+    updateStatusMutation.mutate({ productId, status: "inactive", cascadeToVariants: true });
+  };
+
+  // ---- Expanded SKU row component ----
+  const ExpandedSkus = ({ productId }: { productId: number }) => {
+    const {
+      data: skus = [],
+      isLoading: isLoadingSkus,
+      isError,
+    } = useQuery({
+      queryKey: ["admin-product-skus", productId],
+      queryFn: () => fetchProductSkusByProductId(productId),
+      enabled: expandedKeys.includes(productId),
+    });
+
+    if (isLoadingSkus) {
+      return (
+        <div style={{ padding: 16, display: "flex", justifyContent: "center" }}>
+          <Spin size="small" />
+        </div>
+      );
+    }
+    if (isError) {
+      return (
+        <div style={{ padding: 12, textAlign: "center", color: "#ff4d4f", fontSize: 12 }}>
+          Failed to load SKUs
+        </div>
+      );
+    }
+    if (skus.length === 0) {
+      return (
+        <div style={{ padding: 12 }}>
+          <Empty description="No SKUs" />
+        </div>
+      );
+    }
+
+    return (
+      <div style={{ padding: "4px 8px" }}>
+        <Space size={6} style={{ marginBottom: 8 }}>
+          <BranchesOutlined style={{ color: "#1677ff" }} />
+          <Text strong>SKU Variants ({skus.length})</Text>
+        </Space>
+        <Table<ProductSku>
+          size="small"
+          rowKey={(r) => r.skuId ?? 0}
+          dataSource={skus}
+          pagination={false}
+          columns={[
+            {
+              title: "Image",
+              key: "image",
+              width: 60,
+              render: (_, r) => {
+                const img = r.images?.find((i) => i.isPrimary) ?? r.images?.[0];
+                return img?.imageUrl ? (
+                  <img
+                    src={img.imageUrl}
+                    alt={r.sku}
+                    style={{ width: 36, height: 36, objectFit: "cover", borderRadius: 4 }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      width: 36,
+                      height: 36,
+                      background: "#f0f0f0",
+                      borderRadius: 4,
+                    }}
+                  />
+                );
+              },
+            },
+            {
+              title: "Variant",
+              key: "variant",
+              render: (_, r) => (
+                <Space size={4} wrap>
+                  {r.isDefault && <Tag color="gold">Default</Tag>}
+                  <Text>{formatVariantLabel(r)}</Text>
+                </Space>
+              ),
+            },
+            {
+              title: "SKU Code",
+              key: "sku",
+              width: 180,
+              render: (_, r) => (
+                <code style={{ fontSize: 11, background: "#f5f5f5", padding: "2px 6px", borderRadius: 4 }}>
+                  {r.sellerSku || r.sku}
+                </code>
+              ),
+            },
+            {
+              title: "Price",
+              dataIndex: "price",
+              key: "price",
+              width: 90,
+              render: (p: number) => `$${Number(p).toFixed(2)}`,
+            },
+            {
+              title: "Stock",
+              dataIndex: "stock",
+              key: "stock",
+              width: 90,
+              render: (s: number) => (
+                <Tag color={s > 10 ? "green" : s > 0 ? "orange" : "red"}>{s}</Tag>
+              ),
+            },
+            {
+              title: "Status",
+              dataIndex: "isActive",
+              key: "isActive",
+              width: 100,
+              render: (active: boolean) =>
+                active ? <Tag color="green">Active</Tag> : <Tag color="red">Inactive</Tag>,
+            },
+            {
+              title: "",
+              key: "actions",
+              width: 120,
+              align: "right",
+              render: (_, r) => (
+                <Space size={0}>
+                  <Tooltip title={r.isActive ? "Already active" : "Approve / activate"}>
+                    <Button
+                      type="text"
+                      size="small"
+                      icon={<CheckCircleOutlined style={{ color: r.isActive ? "#bfbfbf" : "#52c41a" }} />}
+                      disabled={r.isActive || !r.skuId}
+                      loading={toggleSkuMutation.isPending}
+                      onClick={() =>
+                        r.skuId && toggleSkuMutation.mutate({ skuId: r.skuId, productId, isActive: true })
+                      }
+                    />
+                  </Tooltip>
+                  <Tooltip title={!r.isActive ? "Already inactive" : "Deny / deactivate"}>
+                    <Button
+                      type="text"
+                      size="small"
+                      danger
+                      icon={<CloseCircleOutlined />}
+                      disabled={!r.isActive || !r.skuId}
+                      loading={toggleSkuMutation.isPending}
+                      onClick={() =>
+                        r.skuId && toggleSkuMutation.mutate({ skuId: r.skuId, productId, isActive: false })
+                      }
+                    />
+                  </Tooltip>
+                  <Popconfirm
+                    title="Delete this SKU?"
+                    description={
+                      r.isDefault
+                        ? "Default SKU cannot usually be deleted."
+                        : "This SKU will be permanently removed."
+                    }
+                    onConfirm={() => r.skuId && deleteSkuMutation.mutate({ skuId: r.skuId, productId })}
+                    okText="Delete"
+                    cancelText="Cancel"
+                    okButtonProps={{ danger: true }}
+                    disabled={r.isDefault}
+                  >
+                    <Button
+                      type="text"
+                      size="small"
+                      danger
+                      icon={<DeleteOutlined />}
+                      disabled={r.isDefault}
+                    />
+                  </Popconfirm>
+                </Space>
+              ),
+            },
+          ]}
+        />
+      </div>
+    );
   };
 
   const columns: ColumnsType<ProductWithStatus> = [
@@ -193,52 +521,69 @@ export function ProductsPage() {
       key: "product",
       render: (_, record) => (
         <Space>
-          <div style={{ width: 48, height: 48, borderRadius: 8, overflow: "hidden" }}>
+          <div style={{ width: 44, height: 44, borderRadius: 6, overflow: "hidden", flexShrink: 0 }}>
             <ImageWithFallback
               src={record.thumbnailUrl || record.imageUrl}
               alt={record.name}
               className="w-full h-full object-cover"
             />
           </div>
-          <div>
+          <Space direction="vertical" size={0}>
             <Text strong>{record.name}</Text>
-            <br />
-            <Text type="secondary" style={{ fontSize: 12 }}>
+            <Text type="secondary" style={{ fontSize: 11 }}>
               ID: {record.id}
+              {record.variantCount && record.variantCount > 1 ? (
+                <>
+                  {" · "}
+                  <TagsOutlined /> {record.variantCount} SKUs
+                </>
+              ) : null}
             </Text>
-          </div>
+          </Space>
         </Space>
       ),
+    },
+    {
+      title: "Seller",
+      dataIndex: "sellerName",
+      key: "sellerName",
+      width: 140,
+      render: (v: string | undefined) => v || <Text type="secondary">-</Text>,
     },
     {
       title: "Category",
       dataIndex: "categoryName",
       key: "categoryName",
-      render: (value) => value || "-",
+      width: 140,
+      render: (value) => value || <Text type="secondary">-</Text>,
     },
     {
       title: "Brand",
       dataIndex: "brand",
       key: "brand",
-      render: (value) => value || "-",
+      width: 120,
+      render: (value) => value || <Text type="secondary">-</Text>,
     },
     {
       title: "Price",
       dataIndex: "price",
       key: "price",
+      width: 90,
       render: (price: number) => `$${Number(price || 0).toFixed(2)}`,
     },
     {
       title: "Status",
       key: "status",
+      width: 120,
       render: (_, record) => getStatusTag(getEffectiveStatus(record)),
     },
     {
       title: "Actions",
       key: "actions",
       align: "right",
+      width: 140,
       render: (_, record) => (
-        <Space>
+        <Space size={0}>
           <Tooltip title="View details">
             <Button type="text" icon={<EyeOutlined />} onClick={() => setSelectedProductId(record.id)} />
           </Tooltip>
@@ -248,6 +593,7 @@ export function ProductsPage() {
               icon={<CheckCircleOutlined style={{ color: "#52c41a" }} />}
               onClick={() => handleApprove(record.id)}
               loading={updateStatusMutation.isPending}
+              disabled={record.resolvedStatus === "active"}
             />
           </Tooltip>
           <Tooltip title="Deny: hide from buyer page">
@@ -257,6 +603,7 @@ export function ProductsPage() {
               icon={<CloseCircleOutlined />}
               onClick={() => handleDeny(record.id)}
               loading={updateStatusMutation.isPending}
+              disabled={record.resolvedStatus === "inactive"}
             />
           </Tooltip>
         </Space>
@@ -264,26 +611,34 @@ export function ProductsPage() {
     },
   ];
 
+  // Small summary counts for the header
+  const counts = useMemo(() => {
+    const c = { active: 0, inactive: 0, draft: 0, archived: 0 };
+    for (const p of products) c[p.resolvedStatus] += 1;
+    return c;
+  }, [products]);
+
   return (
     <div style={{ padding: 24 }}>
-      <Row justify="space-between" align="middle" style={{ marginBottom: 24 }}>
+      <Row justify="space-between" align="middle" style={{ marginBottom: 20 }}>
         <Col>
-          <Title level={2} style={{ margin: 0 }}>Product Approval</Title>
-          <Text type="secondary">Approve or deny product visibility on buyer pages</Text>
+          <Title level={3} style={{ margin: 0 }}>
+            Product Moderation
+          </Title>
+          <Text type="secondary">Approve, deny, and drill into product SKUs across the marketplace</Text>
+        </Col>
+        <Col>
+          <Space size={6}>
+            <Tag color="orange">{counts.inactive} needs review</Tag>
+            <Tag color="green">{counts.active} approved</Tag>
+            <Tag color="gold">{counts.draft} draft</Tag>
+            <Tag>{counts.archived} archived</Tag>
+          </Space>
         </Col>
       </Row>
 
-      <Card
-        title="Product Moderation"
-        extra={
-          <Space>
-            <Button icon={<ReloadOutlined />} onClick={() => refetch()}>
-              Refresh
-            </Button>
-          </Space>
-        }
-      >
-        <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+      <Card styles={{ body: { padding: 16 } }}>
+        <Row gutter={[12, 12]} style={{ marginBottom: 12 }}>
           <Col flex="auto">
             <Input
               placeholder="Search by product name, brand, category..."
@@ -293,7 +648,7 @@ export function ProductsPage() {
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </Col>
-          <Col flex="240px">
+          <Col flex="200px">
             <Select
               style={{ width: "100%" }}
               value={statusFilter}
@@ -304,6 +659,11 @@ export function ProductsPage() {
               options={STATUS_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
             />
           </Col>
+          <Col flex="none">
+            <Button icon={<ReloadOutlined />} onClick={() => refetch()}>
+              Refresh
+            </Button>
+          </Col>
         </Row>
 
         <Table
@@ -311,10 +671,18 @@ export function ProductsPage() {
           loading={isLoading}
           columns={columns}
           dataSource={filteredProducts}
+          expandable={{
+            expandedRowRender: (record) => <ExpandedSkus productId={record.id} />,
+            expandedRowKeys: expandedKeys as number[],
+            onExpandedRowsChange: (keys) => setExpandedKeys(keys as number[]),
+            rowExpandable: () => true,
+          }}
           pagination={{
             current: currentPage,
             pageSize,
             showSizeChanger: true,
+            pageSizeOptions: [10, 20, 50, 100],
+            showTotal: (total) => `Total ${total} products`,
             onChange: (page, size) => {
               setCurrentPage(page);
               setPageSize(size);
@@ -328,72 +696,250 @@ export function ProductsPage() {
         title="Product Details"
         open={!!selectedProductId}
         onCancel={() => setSelectedProductId(null)}
+        width={820}
         footer={
           selectedProductId && selectedProduct ? (
             <Space>
-              <Button onClick={() => handleDeny(selectedProduct.id)} danger loading={updateStatusMutation.isPending}>
+              <Button
+                onClick={() => handleDeny(selectedProduct.id)}
+                danger
+                icon={<CloseCircleOutlined />}
+                loading={updateStatusMutation.isPending}
+                disabled={selectedProduct.status === "inactive"}
+              >
                 Deny
               </Button>
-              <Button type="primary" onClick={() => handleApprove(selectedProduct.id)} loading={updateStatusMutation.isPending}>
+              <Button
+                type="primary"
+                onClick={() => handleApprove(selectedProduct.id)}
+                icon={<CheckCircleOutlined />}
+                loading={updateStatusMutation.isPending}
+                disabled={selectedProduct.status === "active"}
+              >
                 Approve
               </Button>
             </Space>
           ) : null
         }
       >
-        {isLoadingDetail || isLoadingSkus || !selectedProduct ? (
-          <Text type="secondary">Loading product details...</Text>
+        {isLoadingDetail || !selectedProduct ? (
+          <div style={{ display: "flex", justifyContent: "center", padding: 24 }}>
+            <Spin />
+          </div>
         ) : (
           <div style={{ display: "grid", gap: 12 }}>
-            <div>
-              <Text strong>Product Images:</Text>
-              <div style={{ marginTop: 8, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))", gap: 8 }}>
-                {(detailContext?.images?.length ?? 0) > 0 ? (
-                  detailContext?.images.map((img, index) => (
-                    <div key={img.imageId ?? `${img.imageUrl}-${index}`} style={{ position: "relative" }}>
-                      <Image
-                        src={img.imageUrl}
-                        alt={img.altText || selectedProduct.name}
-                        style={{ width: "100%", height: 96, objectFit: "cover", borderRadius: 8 }}
-                      />
-                      {img.isPrimary && (
-                        <Tag color="blue" style={{ position: "absolute", top: 6, left: 6, margin: 0 }}>
-                          Primary
-                        </Tag>
-                      )}
-                    </div>
-                  ))
-                ) : (
-                  <Text type="secondary">No images available</Text>
-                )}
+            <Row gutter={12}>
+              <Col xs={24} md={12}>
+                <Text strong>Product Images</Text>
+                <div
+                  style={{
+                    marginTop: 8,
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(90px, 1fr))",
+                    gap: 8,
+                  }}
+                >
+                  {(detailContext?.images?.length ?? 0) > 0 ? (
+                    detailContext?.images.map((img, index) => (
+                      <div key={img.imageId ?? `${img.imageUrl}-${index}`} style={{ position: "relative" }}>
+                        <Image
+                          src={img.imageUrl}
+                          alt={img.altText || selectedProduct.name}
+                          style={{ width: "100%", height: 90, objectFit: "cover", borderRadius: 6 }}
+                        />
+                        {img.isPrimary && (
+                          <Tag color="blue" style={{ position: "absolute", top: 4, left: 4, margin: 0 }}>
+                            Primary
+                          </Tag>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <Text type="secondary">No images</Text>
+                  )}
+                </div>
+              </Col>
+              <Col xs={24} md={12}>
+                <Space direction="vertical" size={4} style={{ width: "100%" }}>
+                  <Text>
+                    <strong>Type:</strong>{" "}
+                    {detailContext?.isChildVariant ? (
+                      <Tag color="purple">Child Variant</Tag>
+                    ) : (
+                      <Tag color="green">Default Product</Tag>
+                    )}
+                  </Text>
+                  <Text>
+                    <strong>Parent:</strong>{" "}
+                    {detailContext?.isChildVariant
+                      ? `${detailContext.parent?.name} (SKU: ${detailContext.parentSku})`
+                      : "None"}
+                  </Text>
+                  <Text>
+                    <strong>Seller SKU:</strong> {detailContext?.sellerSku || "-"}
+                  </Text>
+                  <Text>
+                    <strong>Backend SKU:</strong> {detailContext?.defaultSku?.sku || selectedProduct.sku || "-"}
+                  </Text>
+                  <Text>
+                    <strong>Name:</strong> {selectedProduct.name}
+                  </Text>
+                  <Text>
+                    <strong>Seller:</strong> {selectedProduct.sellerName || "-"}
+                  </Text>
+                  <Text>
+                    <strong>Category:</strong> {selectedProduct.categoryName || "-"}
+                  </Text>
+                  <Text>
+                    <strong>Brand:</strong> {selectedProduct.brand || "-"}
+                  </Text>
+                  <Text>
+                    <strong>Price:</strong> ${Number(selectedProduct.price || 0).toFixed(2)}
+                  </Text>
+                  <Text>
+                    <strong>Status:</strong> {getStatusTag(selectedProduct.status)}
+                  </Text>
+                </Space>
+              </Col>
+            </Row>
+
+            {selectedProduct.description && (
+              <div>
+                <Text strong>Description</Text>
+                <div style={{ marginTop: 4, color: "rgba(0,0,0,0.65)" }}>{selectedProduct.description}</div>
               </div>
-            </div>
-            <Text>
-              <strong>Product Type:</strong>{" "}
-              {detailContext?.isChildVariant ? (
-                <Tag color="purple">Child Variant</Tag>
+            )}
+
+            <div>
+              <Space size={6} style={{ marginBottom: 8 }}>
+                <BranchesOutlined style={{ color: "#1677ff" }} />
+                <Text strong>All SKUs ({selectedProductSkus.length})</Text>
+              </Space>
+              {selectedProductSkus.length === 0 ? (
+                <Empty description="No SKUs" />
               ) : (
-                <Tag color="green">Default Product</Tag>
+                <Table<ProductSku>
+                  size="small"
+                  rowKey={(r) => r.skuId ?? 0}
+                  dataSource={selectedProductSkus}
+                  pagination={false}
+                  columns={[
+                    {
+                      title: "Variant",
+                      key: "variant",
+                      render: (_, r) => (
+                        <Space size={4} wrap>
+                          {r.isDefault && <Tag color="gold">Default</Tag>}
+                          <Text>{formatVariantLabel(r)}</Text>
+                        </Space>
+                      ),
+                    },
+                    {
+                      title: "SKU",
+                      key: "sku",
+                      width: 160,
+                      render: (_, r) => (
+                        <code style={{ fontSize: 11, background: "#f5f5f5", padding: "2px 6px", borderRadius: 4 }}>
+                          {r.sellerSku || r.sku}
+                        </code>
+                      ),
+                    },
+                    {
+                      title: "Price",
+                      dataIndex: "price",
+                      key: "price",
+                      width: 80,
+                      render: (p: number) => `$${Number(p).toFixed(2)}`,
+                    },
+                    {
+                      title: "Stock",
+                      dataIndex: "stock",
+                      key: "stock",
+                      width: 70,
+                      render: (s: number) => (
+                        <Tag color={s > 10 ? "green" : s > 0 ? "orange" : "red"}>{s}</Tag>
+                      ),
+                    },
+                    {
+                      title: "Active",
+                      dataIndex: "isActive",
+                      key: "isActive",
+                      width: 90,
+                      render: (active: boolean) =>
+                        active ? <Tag color="green">Active</Tag> : <Tag color="red">Inactive</Tag>,
+                    },
+                    {
+                      title: "",
+                      key: "actions",
+                      width: 120,
+                      align: "right",
+                      render: (_, r) => (
+                        <Space size={0}>
+                          <Tooltip title={r.isActive ? "Already active" : "Approve"}>
+                            <Button
+                              type="text"
+                              size="small"
+                              icon={<CheckCircleOutlined style={{ color: r.isActive ? "#bfbfbf" : "#52c41a" }} />}
+                              disabled={r.isActive || !r.skuId}
+                              loading={toggleSkuMutation.isPending}
+                              onClick={() =>
+                                r.skuId &&
+                                toggleSkuMutation.mutate({
+                                  skuId: r.skuId,
+                                  productId: selectedProduct.id,
+                                  isActive: true,
+                                })
+                              }
+                            />
+                          </Tooltip>
+                          <Tooltip title={!r.isActive ? "Already inactive" : "Deny"}>
+                            <Button
+                              type="text"
+                              size="small"
+                              danger
+                              icon={<CloseCircleOutlined />}
+                              disabled={!r.isActive || !r.skuId}
+                              loading={toggleSkuMutation.isPending}
+                              onClick={() =>
+                                r.skuId &&
+                                toggleSkuMutation.mutate({
+                                  skuId: r.skuId,
+                                  productId: selectedProduct.id,
+                                  isActive: false,
+                                })
+                              }
+                            />
+                          </Tooltip>
+                          <Popconfirm
+                            title="Delete this SKU?"
+                            description={
+                              r.isDefault
+                                ? "Default SKU cannot usually be deleted."
+                                : "This SKU will be permanently removed."
+                            }
+                            onConfirm={() =>
+                              r.skuId && deleteSkuMutation.mutate({ skuId: r.skuId, productId: selectedProduct.id })
+                            }
+                            okText="Delete"
+                            cancelText="Cancel"
+                            okButtonProps={{ danger: true }}
+                            disabled={r.isDefault}
+                          >
+                            <Button
+                              type="text"
+                              size="small"
+                              danger
+                              icon={<DeleteOutlined />}
+                              disabled={r.isDefault}
+                            />
+                          </Popconfirm>
+                        </Space>
+                      ),
+                    },
+                  ]}
+                />
               )}
-            </Text>
-            <Text>
-              <strong>Parent Product:</strong>{" "}
-              {detailContext?.isChildVariant
-                ? `${detailContext.parent?.name} (SKU: ${detailContext.parentSku})`
-                : "None (this is a default product)"}
-            </Text>
-            <Text>
-              <strong>Seller SKU:</strong> {detailContext?.sellerSku || "-"}
-            </Text>
-            <Text>
-              <strong>Backend SKU:</strong> {detailContext?.defaultSku?.sku || selectedProduct.sku || "-"}
-            </Text>
-            <Text><strong>Name:</strong> {selectedProduct.name}</Text>
-            <Text><strong>Category:</strong> {selectedProduct.categoryName || "-"}</Text>
-            <Text><strong>Brand:</strong> {selectedProduct.brand || "-"}</Text>
-            <Text><strong>Price:</strong> ${Number(selectedProduct.price || 0).toFixed(2)}</Text>
-            <Text><strong>Status:</strong> {getStatusTag(selectedProduct.status)}</Text>
-            <Text><strong>Description:</strong> {selectedProduct.description || "-"}</Text>
+            </div>
           </div>
         )}
       </Modal>

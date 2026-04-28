@@ -27,6 +27,20 @@ export type ProductSku = {
   images?: ProductImage[];
 };
 
+export type ProductSkuUpdatePayload = {
+  variantAttributes?: string;
+  price?: number;
+  costPrice?: number;
+  compareAtPrice?: number;
+  stock?: number;
+  isActive?: boolean;
+  isDefault?: boolean;
+  weightKg?: number;
+  dimensionsCm?: string;
+  imageUrl?: string;
+  images?: ProductImagePayload[];
+};
+
 export type Product = {
   id: number;
   name: string;
@@ -54,6 +68,7 @@ export type Product = {
   sellerName?: string;
   createdAt?: string;
   updatedAt?: string;
+  skus?: ProductSku[];
 };
 
 export type PaginatedResponse<T> = {
@@ -240,6 +255,9 @@ const mapProduct = (product: any): Product => {
     sellerName: product?.sellerName ?? product?.SellerName,
     createdAt: product?.createdAt ?? product?.CreatedAt,
     updatedAt: product?.updatedAt ?? product?.UpdatedAt,
+    skus: Array.isArray(product?.skus ?? product?.Skus)
+      ? (product?.skus ?? product?.Skus).map(mapProductSku)
+      : undefined,
   };
 };
 
@@ -263,6 +281,32 @@ const buildProductUpdatePayload = (payload: ProductUpdatePayload) => ({
   weightKg: payload.weightKg,
   dimensionsCm: payload.dimensionsCm,
   status: payload.status,
+});
+
+const buildSkuImages = (payload: { imageUrl?: string; images?: ProductImagePayload[] }): ProductImagePayload[] | undefined => {
+  if (payload.images?.length) return payload.images;
+  if (!payload.imageUrl) return undefined;
+  return [
+    {
+      imageUrl: payload.imageUrl,
+      altText: "",
+      displayOrder: 1,
+      isPrimary: true,
+    },
+  ];
+};
+
+const buildSkuUpdatePayload = (payload: ProductSkuUpdatePayload) => ({
+  variantAttributes: payload.variantAttributes,
+  price: payload.price,
+  costPrice: payload.costPrice,
+  compareAtPrice: payload.compareAtPrice,
+  stock: payload.stock,
+  isActive: payload.isActive,
+  isDefault: payload.isDefault,
+  weightKg: payload.weightKg,
+  dimensionsCm: payload.dimensionsCm,
+  images: buildSkuImages(payload),
 });
 
 const enrichProductsWithSkus = async (products: Product[]): Promise<Product[]> => {
@@ -313,6 +357,13 @@ export const fetchProductVariants = async (productId: number): Promise<ProductSk
 export const fetchProductSkusByProductId = async (productId: number): Promise<ProductSku[]> => {
   const res = await api.get<ApiResponse<any>>(`/products/${productId}/skus?pageNumber=1&pageSize=100`);
   return extractItems(unwrapData(res.data)).map(mapProductSku);
+};
+
+export const fetchProductSkuById = async (skuId: number): Promise<ProductSku> => {
+  const res = await api.get<ApiResponse<any>>(`/skus/${skuId}`);
+  const sku = unwrapData(res.data);
+  if (!sku) throw new Error("Product SKU not found");
+  return mapProductSku(sku);
 };
 
 export const fetchProductById = async (id: number): Promise<Product> => {
@@ -383,4 +434,15 @@ export const updateProductStatus = async (id: number, status: "active" | "inacti
 
 export const deleteProduct = async (id: number): Promise<void> => {
   await api.delete(`/products/${id}`);
+};
+
+export const updateProductSku = async (skuId: number, payload: ProductSkuUpdatePayload): Promise<ProductSku> => {
+  const res = await api.put<ApiResponse<any>>(`/skus/${skuId}`, buildSkuUpdatePayload(payload));
+  const sku = unwrapData(res.data);
+  if (!sku) throw new Error(res.data.message || "Failed to update SKU");
+  return mapProductSku(sku);
+};
+
+export const deleteProductSku = async (skuId: number): Promise<void> => {
+  await api.delete(`/skus/${skuId}`);
 };

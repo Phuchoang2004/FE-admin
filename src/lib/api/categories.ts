@@ -60,6 +60,23 @@ export const fetchCategoryById = async (id: number): Promise<Category> => {
   return mapCategory(data);
 };
 
+export const fetchCoreCategories = async (): Promise<Category[]> => {
+  const res = await api.get<ApiResponse<Category[]>>("/categories/core?pageNumber=1&pageSize=1000");
+  return mapCategoryList(unwrapData(res.data));
+};
+
+export const fetchCategoryBySlug = async (slug: string): Promise<Category> => {
+  const res = await api.get<ApiResponse<Category>>(`/categories/slug/${encodeURIComponent(slug)}`);
+  const data = unwrapData<Category>(res.data);
+  if (!data) throw new Error("Category not found");
+  return mapCategory(data);
+};
+
+export const fetchCategoryChildren = async (id: number): Promise<Category[]> => {
+  const res = await api.get<ApiResponse<Category[]>>(`/categories/${id}/children`);
+  return mapCategoryList(unwrapData(res.data));
+};
+
 export const saveCategory = async (id: number | undefined, payload: CategoryPayload): Promise<Category | undefined> => {
   if (id) {
     const res = await api.put<ApiResponse<Category>>(`/categories/${id}`, payload);

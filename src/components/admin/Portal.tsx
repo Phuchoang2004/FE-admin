@@ -5,10 +5,9 @@ import {
   DashboardOutlined,
   ShoppingOutlined,
   FileTextOutlined,
-  SettingOutlined,
   UserOutlined,
   BarChartOutlined,
-  MessageOutlined,
+  MonitorOutlined,
 } from "@ant-design/icons";
 import { DashboardLayout, ProfileLayout } from "../layouts";
 import { ProfilePage } from "../shared/pages/profile/page";
@@ -16,10 +15,9 @@ import { DashboardPage } from "./dashboard/page";
 import { UsersPage } from "./users/page";
 import { ProductsPage } from "./products/page";
 import { OrdersPage } from "./orders/page";
-import { LogsPage } from "./logs/page";
-import { QueuePage } from "./queue/page";
 import { ReportsPage } from "./reports/page";
 import { CategoriesPage } from "./categories/page";
+import { MonitoringPage } from "./monitoring/page";
 
 interface AdminPortalProps {
   onLogout: () => void;
@@ -31,9 +29,8 @@ const adminMenuItems = [
   { key: "products", icon: <ShoppingOutlined />, label: "Products" },
   { key: "categories", icon: <AppstoreOutlined />, label: "Categories" },
   { key: "orders", icon: <FileTextOutlined />, label: "Orders" },
-  { key: "logs", icon: <SettingOutlined />, label: "System Logs" },
-  { key: "queue", icon: <MessageOutlined />, label: "Message Queue" },
   { key: "reports", icon: <BarChartOutlined />, label: "Reports" },
+  { key: "monitoring", icon: <MonitorOutlined />, label: "Monitoring" },
 ];
 
 const AdminLogo = () => (
@@ -102,9 +99,8 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
         <Route path="/products" element={<ProductsPage />} />
         <Route path="/categories" element={<CategoriesPage />} />
         <Route path="/orders" element={<OrdersPage />} />
-        <Route path="/logs" element={<LogsPage />} />
-        <Route path="/queue" element={<QueuePage />} />
         <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/monitoring" element={<MonitoringPage />} />
       </Routes>
     </DashboardLayout>
   );
