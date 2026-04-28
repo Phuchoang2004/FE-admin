@@ -42,3 +42,4 @@ Ecommerceplatformuisystem/
 # OS generated files
 Thumbs.db
 .DS_Store
+.vercel
