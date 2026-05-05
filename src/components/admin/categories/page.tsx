@@ -434,16 +434,29 @@ export function CategoriesPage() {
                     icon={<EditOutlined />}
                     onClick={() => handleEdit(r)}
                   />
-                  <Popconfirm
-                    title="Delete category?"
-                    description="This sub-category will be removed."
-                    onConfirm={() => deleteMutation.mutate(r.categoryId)}
-                    okText="Delete"
-                    cancelText="Cancel"
-                    okButtonProps={{ danger: true }}
-                  >
-                    <AntButton type="text" size="small" danger icon={<DeleteOutlined />} />
-                  </Popconfirm>
+                  {(r.productCount > 0 || r.childCount > 0) ? (
+                    <AntButton
+                      type="text"
+                      size="small"
+                      danger
+                      disabled
+                      icon={<DeleteOutlined />}
+                      title={r.productCount > 0
+                        ? `Cannot delete — ${r.productCount} product(s) assigned`
+                        : `Cannot delete — ${r.childCount} child category(ies) exist`}
+                    />
+                  ) : (
+                    <Popconfirm
+                      title="Delete category?"
+                      description="This sub-category will be permanently removed."
+                      onConfirm={() => deleteMutation.mutate(r.categoryId)}
+                      okText="Delete"
+                      cancelText="Cancel"
+                      okButtonProps={{ danger: true }}
+                    >
+                      <AntButton type="text" size="small" danger icon={<DeleteOutlined />} />
+                    </Popconfirm>
+                  )}
                 </Space>
               ),
             },
@@ -579,16 +592,28 @@ export function CategoriesPage() {
             title="Edit category"
             onClick={() => handleEdit(record)}
           />
-          <Popconfirm
-            title="Delete category"
-            description="This category (and its children) will be removed."
-            onConfirm={() => deleteMutation.mutate(record.categoryId)}
-            okText="Delete"
-            cancelText="Cancel"
-            okButtonProps={{ danger: true }}
-          >
-            <AntButton type="text" danger icon={<DeleteOutlined />} title="Delete" />
-          </Popconfirm>
+          {(record.productCount > 0 || record.childCount > 0) ? (
+            <AntButton
+              type="text"
+              danger
+              disabled
+              icon={<DeleteOutlined />}
+              title={record.productCount > 0
+                ? `Cannot delete — ${record.productCount} product(s) assigned. Reassign products first.`
+                : `Cannot delete — ${record.childCount} sub-category(ies) exist. Delete children first.`}
+            />
+          ) : (
+            <Popconfirm
+              title="Delete category"
+              description="This category will be permanently removed."
+              onConfirm={() => deleteMutation.mutate(record.categoryId)}
+              okText="Delete"
+              cancelText="Cancel"
+              okButtonProps={{ danger: true }}
+            >
+              <AntButton type="text" danger icon={<DeleteOutlined />} title="Delete" />
+            </Popconfirm>
+          )}
         </Space>
       ),
     },

@@ -8,6 +8,7 @@ import {
   UserOutlined,
   BarChartOutlined,
   MonitorOutlined,
+  TagOutlined,
 } from "@ant-design/icons";
 import { DashboardLayout, ProfileLayout } from "../layouts";
 import { ProfilePage } from "../shared/pages/profile/page";
@@ -18,6 +19,7 @@ import { OrdersPage } from "./orders/page";
 import { ReportsPage } from "./reports/page";
 import { CategoriesPage } from "./categories/page";
 import { MonitoringPage } from "./monitoring/page";
+import { CouponsPage } from "./coupons/page";
 
 interface AdminPortalProps {
   onLogout: () => void;
@@ -29,6 +31,7 @@ const adminMenuItems = [
   { key: "products", icon: <ShoppingOutlined />, label: "Products" },
   { key: "categories", icon: <AppstoreOutlined />, label: "Categories" },
   { key: "orders", icon: <FileTextOutlined />, label: "Orders" },
+  { key: "coupons", icon: <TagOutlined />, label: "Coupons" },
   { key: "reports", icon: <BarChartOutlined />, label: "Reports" },
   { key: "monitoring", icon: <MonitorOutlined />, label: "Monitoring" },
 ];
@@ -99,6 +102,7 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
         <Route path="/products" element={<ProductsPage />} />
         <Route path="/categories" element={<CategoriesPage />} />
         <Route path="/orders" element={<OrdersPage />} />
+        <Route path="/coupons" element={<CouponsPage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/monitoring" element={<MonitoringPage />} />
       </Routes>

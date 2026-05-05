@@ -10,6 +10,8 @@ export type Category = {
   displayOrder?: number;
   isCore: boolean;
   isActive: boolean;
+  productCount: number;
+  childCount: number;
 };
 
 export type CategoryPayload = {
@@ -36,6 +38,8 @@ const mapCategory = (category: any): Category => ({
   displayOrder: category?.displayOrder ?? category?.DisplayOrder,
   isCore: category?.isCore ?? category?.IsCore ?? false,
   isActive: category?.isActive ?? category?.IsActive ?? false,
+  productCount: category?.productCount ?? category?.ProductCount ?? 0,
+  childCount: category?.childCount ?? category?.ChildCount ?? 0,
 });
 
 const mapCategoryList = (data: any): Category[] => {
