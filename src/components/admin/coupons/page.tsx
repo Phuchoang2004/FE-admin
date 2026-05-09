@@ -347,65 +347,34 @@ export function CouponsPage() {
         </Button>
       </div>
 
-      {/* ── KPI cards ─────────────────────────────────────────────────── */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Coupons</CardTitle>
-            <TicketPercent className="size-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold tabular-nums">{data?.totalCount ?? 0}</div>
-            <p className="text-xs text-muted-foreground mt-1">All coupons in system</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Active</CardTitle>
-            <CheckCircle2 className="size-4 text-emerald-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">{activeCount}</div>
-            <p className="text-xs text-muted-foreground mt-1">Available to buyers</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Inactive</CardTitle>
-            <AlertCircle className="size-4 text-amber-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold tabular-nums text-amber-600 dark:text-amber-400">
-              {Math.max(0, inactiveCount)}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">Disabled or scheduled</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Expired</CardTitle>
-            <XCircle className="size-4 text-rose-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold tabular-nums text-rose-600 dark:text-rose-400">{expiredCount}</div>
-            <p className="text-xs text-muted-foreground mt-1">Past validity date</p>
-          </CardContent>
-        </Card>
+      {/* ── KPI cards (matches order-page style: circular tinted icon on the right) ── */}
+      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {[
+          { label: "Total Coupons", value: data?.totalCount ?? 0,           Icon: TicketPercent, iconBg: "bg-primary/10",       iconColor: "text-primary" },
+          { label: "Active",        value: activeCount,                     Icon: CheckCircle2,  iconBg: "bg-green-500/10",     iconColor: "text-green-600" },
+          { label: "Inactive",      value: Math.max(0, inactiveCount),      Icon: AlertCircle,   iconBg: "bg-yellow-500/10",    iconColor: "text-yellow-600" },
+          { label: "Expired",       value: expiredCount,                    Icon: XCircle,       iconBg: "bg-red-500/10",       iconColor: "text-red-600" },
+        ].map(({ label, value, Icon, iconBg, iconColor }) => (
+          <Card key={label}>
+            <CardContent className="p-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-muted-foreground">{label}</p>
+                  <p className="text-2xl mt-1">{value}</p>
+                </div>
+                <div className={`size-12 rounded-full ${iconBg} flex items-center justify-center`}>
+                  <Icon className={`size-6 ${iconColor}`} />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
       </div>
 
-      {/* ── Table card ────────────────────────────────────────────────── */}
+      {/* ── Search card ───────────────────────────────────────────────── */}
       <Card>
-        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 space-y-0">
-          <div>
-            <CardTitle>All Coupons</CardTitle>
-            <p className="text-xs text-muted-foreground mt-1">
-              {data ? `${filtered.length} of ${data.totalCount} coupons` : "Loading…"}
-            </p>
-          </div>
-          <div className="relative w-full sm:w-72">
+        <CardContent className="p-4">
+          <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
             <Input
               placeholder="Search code or description…"
@@ -415,9 +384,18 @@ export function CouponsPage() {
               aria-label="Search coupons"
             />
           </div>
-        </CardHeader>
+        </CardContent>
+      </Card>
 
-        <CardContent className="p-0">
+      {/* ── Table card ────────────────────────────────────────────────── */}
+      <Card>
+        <CardHeader>
+          <CardTitle>All Coupons</CardTitle>
+          <p className="text-xs text-muted-foreground mt-1">
+            {data ? `${filtered.length} of ${data.totalCount} coupons` : "Loading…"}
+          </p>
+        </CardHeader>
+        <CardContent>
           {isLoading ? (
             <div className="flex flex-col items-center gap-2 py-16 text-muted-foreground">
               <Loader2 className="size-6 animate-spin opacity-60" />
@@ -446,7 +424,7 @@ export function CouponsPage() {
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="rounded-md border overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
@@ -465,7 +443,7 @@ export function CouponsPage() {
                     const expired = coupon.validUntil && new Date(coupon.validUntil) < new Date();
                     return (
                       <TableRow key={coupon.couponId} className="hover:bg-muted/40 transition-colors">
-                        <TableCell className="py-3">
+                        <TableCell>
                           <div>
                             <p className="font-mono font-semibold tracking-wider text-sm">{coupon.code}</p>
                             {coupon.description && (

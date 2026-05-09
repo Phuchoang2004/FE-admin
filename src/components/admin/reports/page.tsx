@@ -31,13 +31,11 @@ const TREND_DAYS: Record<string, number> = {
 };
 
 const ORDER_STATUS_COLORS: Record<string, string> = {
-  created: "#f59e0b",
-  confirmed: "#fb923c",
-  processing: "#3B82F6",
-  shipped: "#8b5cf6",
-  delivered: "#10b981",
-  cancelled: "#ef4444",
-  failed: "#6b7280",
+  Pending: "#f59e0b",
+  Processing: "#3B82F6",
+  Shipped: "#8b5cf6",
+  Delivered: "#10b981",
+  Cancelled: "#ef4444",
 };
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -87,7 +85,8 @@ export function ReportsPage() {
     orders: p.orders,
   }));
 
-  // Order status breakdown for pie
+  // Order status breakdown for pie. Look up color by name (not index) so
+  // colors stay stable when one of the buckets is zero and gets filtered out.
   const orderStatusPie = Object.entries({
     Pending: orders.pending,
     Processing: orders.processing,
@@ -96,10 +95,10 @@ export function ReportsPage() {
     Cancelled: orders.cancelled,
   })
     .filter(([, v]) => v > 0)
-    .map(([name, value], i) => ({
+    .map(([name, value]) => ({
       name,
       value,
-      color: Object.values(ORDER_STATUS_COLORS)[i] ?? "#6b7280",
+      color: ORDER_STATUS_COLORS[name] ?? "#6b7280",
     }));
 
   // Recent orders from the orders API
@@ -329,11 +328,11 @@ export function ReportsPage() {
               <CardContent>
                 <div className="space-y-3">
                   {[
-                    { label: "Delivered",  count: orders.delivered,  color: "bg-green-500" },
-                    { label: "Shipped",    count: orders.shipped,    color: "bg-purple-500" },
-                    { label: "Processing", count: orders.processing, color: "bg-blue-500" },
-                    { label: "Pending",    count: orders.pending,    color: "bg-yellow-500" },
-                    { label: "Cancelled",  count: orders.cancelled,  color: "bg-red-500" },
+                    { label: "Delivered",  count: orders.delivered,  color: ORDER_STATUS_COLORS.Delivered },
+                    { label: "Shipped",    count: orders.shipped,    color: ORDER_STATUS_COLORS.Shipped },
+                    { label: "Processing", count: orders.processing, color: ORDER_STATUS_COLORS.Processing },
+                    { label: "Pending",    count: orders.pending,    color: ORDER_STATUS_COLORS.Pending },
+                    { label: "Cancelled",  count: orders.cancelled,  color: ORDER_STATUS_COLORS.Cancelled },
                   ].map(({ label, count, color }) => {
                     const pct = orders.total > 0 ? (count / orders.total) * 100 : 0;
                     return (
@@ -343,7 +342,7 @@ export function ReportsPage() {
                           <span className="text-muted-foreground">{count} ({pct.toFixed(0)}%)</span>
                         </div>
                         <div className="h-2 bg-muted rounded-full overflow-hidden">
-                          <div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} />
+                          <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: color }} />
                         </div>
                       </div>
                     );

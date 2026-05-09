@@ -68,7 +68,7 @@ export const buildMockAdminDashboard = (trendDays: number): AdminDashboard => {
       outOfStock: 64,
     },
     topSellers: [
-      { sellerId: 1, sellerName: "Vogue Boutique",      totalOrders: 312, totalRevenue: 78_400_000, totalProductsSold: 528 },
+      { sellerId: 1, sellerName: "Sanquo Boutique",     totalOrders: 312, totalRevenue: 78_400_000, totalProductsSold: 528 },
       { sellerId: 2, sellerName: "Urban Threads Co.",   totalOrders: 287, totalRevenue: 64_950_000, totalProductsSold: 461 },
       { sellerId: 3, sellerName: "ShoeWorld Vietnam",   totalOrders: 219, totalRevenue: 58_320_000, totalProductsSold: 318 },
       { sellerId: 4, sellerName: "Bag & Beyond",        totalOrders: 174, totalRevenue: 42_180_000, totalProductsSold: 240 },
