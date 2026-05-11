@@ -60,9 +60,12 @@ export type Product = {
   weightKg?: number;
   dimensionsCm?: string;
   status?: string;
+  isSuspended?: boolean;
   viewCount?: number;
   categoryId: number;
   categoryIds?: number[];
+  categoryNames?: string[];
+  primaryCategoryName?: string;
   categoryName?: string;
   sellerId: number;
   sellerName?: string;
@@ -94,6 +97,8 @@ export type ProductQueryParams = PaginationParams & {
   search?: string;
   status?: string;
   inStock?: boolean;
+  primaryOnly?: boolean;
+  includeSuspended?: boolean;
 };
 
 export type ProductImagePayload = {
@@ -227,6 +232,8 @@ const mapProduct = (product: any): Product => {
 
   const rawCategoryIds = product?.categoryIds ?? product?.CategoryIds;
   const categoryId = product?.categoryId ?? product?.CategoryId ?? (Array.isArray(rawCategoryIds) ? rawCategoryIds[0] : 0) ?? 0;
+  const rawCategoryNames = product?.categoryNames ?? product?.CategoryNames;
+  const primaryCategoryName = product?.primaryCategoryName ?? product?.PrimaryCategoryName;
 
   return {
     id: product?.id ?? product?.Id ?? 0,
@@ -247,10 +254,13 @@ const mapProduct = (product: any): Product => {
     weightKg: product?.weightKg ?? product?.WeightKg,
     dimensionsCm: product?.dimensionsCm ?? product?.DimensionsCm,
     status: product?.status ?? product?.Status,
+    isSuspended: product?.isSuspended ?? product?.IsSuspended ?? false,
     viewCount: product?.viewCount ?? product?.ViewCount ?? 0,
     categoryId,
     categoryIds: Array.isArray(rawCategoryIds) ? rawCategoryIds : categoryId ? [categoryId] : [],
-    categoryName: product?.categoryName ?? product?.CategoryName,
+    categoryNames: Array.isArray(rawCategoryNames) ? rawCategoryNames : undefined,
+    primaryCategoryName,
+    categoryName: product?.categoryName ?? product?.CategoryName ?? primaryCategoryName,
     sellerId: product?.sellerId ?? product?.SellerId ?? 0,
     sellerName: product?.sellerName ?? product?.SellerName,
     createdAt: product?.createdAt ?? product?.CreatedAt,

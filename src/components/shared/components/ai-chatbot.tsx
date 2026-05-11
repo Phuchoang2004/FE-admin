@@ -62,7 +62,7 @@ export function AIChatbot() {
   }
 
   return (
-    <Card className={`fixed right-6 w-96 shadow-2xl z-50 flex flex-col transition-all overflow-hidden ${isMinimized ? "bottom-6 h-14" : "bottom-6 h-[500px]"}`}>
+    <Card className={`fixed right-4 sm:right-6 w-[calc(100vw-2rem)] sm:w-96 shadow-2xl z-50 flex flex-col transition-all overflow-hidden ${isMinimized ? "bottom-4 sm:bottom-6 h-14" : "bottom-4 sm:bottom-6 h-[min(500px,calc(100vh-8rem))]"}`}>
       <div className="flex-shrink-0 flex items-center justify-between p-4 border-b bg-primary text-primary-foreground rounded-t-lg">
         <div className="flex items-center gap-2">
           <Bot className="size-5" />

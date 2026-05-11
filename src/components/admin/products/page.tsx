@@ -40,7 +40,11 @@ import {
   ProductSku,
   updateProductSku,
   updateProductStatus,
+  fetchAllCategories,
 } from "../../../lib/api";
+
+const fmtVND = (n: number) =>
+  new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(Math.round(n));
 
 const { Title, Text } = Typography;
 
@@ -112,10 +116,17 @@ export function ProductsPage() {
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<ProductStatusFilter>("all");
+  const [categoryFilter, setCategoryFilter] = useState<number | undefined>(undefined);
   const [selectedProductId, setSelectedProductId] = useState<number | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [expandedKeys, setExpandedKeys] = useState<readonly number[]>([]);
+
+  const { data: categories = [] } = useQuery({
+    queryKey: ["admin-categories"],
+    queryFn: fetchAllCategories,
+    staleTime: 5 * 60 * 1000,
+  });
 
   const { data, isLoading, refetch } = useQuery<ProductWithStatus[]>({
     queryKey: ["admin-products-moderation"],
@@ -127,6 +138,7 @@ export function ProductsPage() {
             pageNumber: 1,
             pageSize: 500,
             status,
+            includeSuspended: true,
           });
           return products.map((product) => ({
             ...product,
@@ -302,9 +314,12 @@ export function ProductsPage() {
       const category = product.categoryName?.toLowerCase() ?? "";
       const brand = product.brand?.toLowerCase() ?? "";
       const matchesKeyword = !keyword || name.includes(keyword) || category.includes(keyword) || brand.includes(keyword);
-      return matchesStatus && matchesKeyword;
+      const matchesCategory = !categoryFilter ||
+        product.categoryIds?.includes(categoryFilter) ||
+        product.categoryId === categoryFilter;
+      return matchesStatus && matchesKeyword && matchesCategory;
     });
-  }, [products, searchTerm, statusFilter]);
+  }, [products, searchTerm, statusFilter, categoryFilter]);
 
   const detailContext = useMemo(() => {
     if (!selectedProduct) return null;
@@ -434,7 +449,7 @@ export function ProductsPage() {
               dataIndex: "price",
               key: "price",
               width: 90,
-              render: (p: number) => `$${Number(p).toFixed(2)}`,
+              render: (p: number) => fmtVND(Number(p)),
             },
             {
               title: "Stock",
@@ -558,18 +573,11 @@ export function ProductsPage() {
       render: (value) => value || <Text type="secondary">-</Text>,
     },
     {
-      title: "Brand",
-      dataIndex: "brand",
-      key: "brand",
-      width: 120,
-      render: (value) => value || <Text type="secondary">-</Text>,
-    },
-    {
       title: "Price",
       dataIndex: "price",
       key: "price",
       width: 90,
-      render: (price: number) => `$${Number(price || 0).toFixed(2)}`,
+      render: (price: number) => fmtVND(Number(price || 0)),
     },
     {
       title: "Status",
@@ -649,6 +657,21 @@ export function ProductsPage() {
             />
           </Col>
           <Col flex="200px">
+            <Select
+              style={{ width: "100%" }}
+              placeholder="All Categories"
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              value={categoryFilter}
+              onChange={(value) => {
+                setCategoryFilter(value);
+                setCurrentPage(1);
+              }}
+              options={categories.map((c) => ({ value: c.categoryId, label: c.categoryName }))}
+            />
+          </Col>
+          <Col flex="180px">
             <Select
               style={{ width: "100%" }}
               value={statusFilter}
@@ -794,7 +817,7 @@ export function ProductsPage() {
                     <strong>Brand:</strong> {selectedProduct.brand || "-"}
                   </Text>
                   <Text>
-                    <strong>Price:</strong> ${Number(selectedProduct.price || 0).toFixed(2)}
+                    <strong>Price:</strong> {fmtVND(Number(selectedProduct.price || 0))}
                   </Text>
                   <Text>
                     <strong>Status:</strong> {getStatusTag(selectedProduct.status)}
@@ -849,7 +872,7 @@ export function ProductsPage() {
                       dataIndex: "price",
                       key: "price",
                       width: 80,
-                      render: (p: number) => `$${Number(p).toFixed(2)}`,
+                      render: (p: number) => fmtVND(Number(p)),
                     },
                     {
                       title: "Stock",

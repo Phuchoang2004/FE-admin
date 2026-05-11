@@ -5,6 +5,9 @@ import { Button } from "../../ui/button";
 import { ImageWithFallback } from "./image-with-fallback";
 import { useState } from "react";
 
+const fmtVND = (n: number) =>
+  new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(Math.round(n));
+
 interface Product {
   id: string;
   name: string;
@@ -76,7 +79,7 @@ export function AIRecommendations({ onProductClick }: AIRecommendationsProps) {
                   <span className="text-sm">{product.rating}</span>
                   <span className="text-xs text-muted-foreground">({product.reviews.toLocaleString()})</span>
                 </div>
-                <p className="text-lg text-primary mb-2">${product.price}</p>
+                <p className="text-lg text-primary mb-2">{fmtVND(product.price)}</p>
                 <p className="text-xs text-muted-foreground italic line-clamp-1">{product.reason}</p>
               </div>
             </CardContent>

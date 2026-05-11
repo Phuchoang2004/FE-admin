@@ -5,3 +5,6 @@ export * from "./categories";
 export * from "./products";
 export * from "./users";
 export * from "./ai";
+export * from "./orders";
+export * from "./statistics";
+export * from "./coupons";

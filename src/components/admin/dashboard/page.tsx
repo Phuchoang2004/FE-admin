@@ -1,251 +1,308 @@
-import { Users, ShoppingBag, DollarSign, Package } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../ui/card";
-import { StatusBadge } from "../../shared/components/status-badge";
+import { useQuery } from "@tanstack/react-query";
 import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
+  Users, ShoppingBag, DollarSign, Package,
+  TrendingUp, TrendingDown, Loader2, AlertCircle, Store,
+} from "lucide-react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../ui/card";
+import {
+  LineChart, Line, AreaChart, Area, XAxis, YAxis, CartesianGrid,
+  Tooltip, ResponsiveContainer, PieChart, Pie, Cell,
 } from "recharts";
+import { getAdminDashboard } from "../../../lib/api/statistics";
 
-const platformData = [
-  { month: "Jan", users: 1200, orders: 3400, revenue: 125000 },
-  { month: "Feb", users: 1450, orders: 4200, revenue: 156000 },
-  { month: "Mar", users: 1780, orders: 5100, revenue: 198000 },
-  { month: "Apr", users: 2100, orders: 6300, revenue: 235000 },
-  { month: "May", users: 2450, orders: 7800, revenue: 287000 },
-  { month: "Jun", users: 2890, orders: 9200, revenue: 342000 },
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+const fmtCurrency = (n: number) =>
+  n >= 1_000_000
+    ? `${(n / 1_000_000).toFixed(2)}M ₫`
+    : n >= 1_000
+    ? `${(n / 1_000).toFixed(1)}K ₫`
+    : `${n.toLocaleString()} ₫`;
+
+function GrowthBadge({ pct }: { pct: number | null }) {
+  if (pct === null) return <span className="text-xs text-muted-foreground">No prior data</span>;
+  const positive = pct >= 0;
+  return (
+    <span className={`text-xs flex items-center gap-0.5 ${positive ? "text-green-600" : "text-red-500"}`}>
+      {positive ? <TrendingUp className="size-3" /> : <TrendingDown className="size-3" />}
+      {Math.abs(pct).toFixed(1)}% vs previous period
+    </span>
+  );
+}
+
+const ORDER_STATUS_COLORS = [
+  { label: "Pending",    key: "pending"    as const, color: "#f59e0b" },
+  { label: "Processing", key: "processing" as const, color: "#3B82F6" },
+  { label: "Shipped",    key: "shipped"    as const, color: "#8b5cf6" },
+  { label: "Delivered",  key: "delivered"  as const, color: "#10b981" },
+  { label: "Cancelled",  key: "cancelled"  as const, color: "#ef4444" },
 ];
 
-const categoryData = [
-  { name: "Electronics", value: 35, color: "#3B82F6" },
-  { name: "Fashion", value: 28, color: "#10b981" },
-  { name: "Home", value: 18, color: "#f59e0b" },
-  { name: "Sports", value: 12, color: "#8b5cf6" },
-  { name: "Beauty", value: 7, color: "#ec4899" },
-];
-
-const recentActivity = [
-  { user: "John Doe", action: "Created new order", time: "2 mins ago", status: "success" },
-  { user: "Jane Smith", action: "Registered as seller", time: "15 mins ago", status: "info" },
-  { user: "Bob Johnson", action: "Failed login attempt", time: "1 hour ago", status: "warning" },
-  { user: "Alice Brown", action: "Product approved", time: "2 hours ago", status: "success" },
-];
+// ── Component ─────────────────────────────────────────────────────────────────
 
 export function DashboardPage() {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["admin-dashboard"],
+    queryFn: () => getAdminDashboard(30),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-24">
+        <Loader2 className="size-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (isError || !data) {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 gap-3">
+        <AlertCircle className="size-10 text-destructive" />
+        <p className="text-muted-foreground">Failed to load dashboard data.</p>
+      </div>
+    );
+  }
+
+  const { revenue, orders, users, products, topSellers, topProducts, revenueTrend } = data;
+
+  const trendChartData = revenueTrend.map((p) => ({
+    date: new Date(p.date).toLocaleDateString("en", { month: "short", day: "numeric" }),
+    revenue: p.revenue,
+    orders: p.orders,
+  }));
+
+  const orderPieData = ORDER_STATUS_COLORS
+    .map(({ label, key, color }) => ({ name: label, value: orders[key], color }))
+    .filter((d) => d.value > 0);
+
   return (
     <div className="space-y-6">
       <div>
-        <h2>Admin Dashboard</h2>
-        <p className="text-muted-foreground">Platform-wide metrics and monitoring</p>
+        <h2 className="text-2xl font-semibold tracking-tight">Admin Dashboard</h2>
+        <p className="text-muted-foreground">Platform-wide metrics and monitoring (last 30 days)</p>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      {/* ── KPI Cards ─────────────────────────────────────────────────────── */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {/* Revenue */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm">Total Users</CardTitle>
-            <Users className="size-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl">12,458</div>
-            <p className="text-xs text-muted-foreground">
-              <span className="text-green-600">+18.2%</span> from last month
-            </p>
-            <div className="text-xs text-muted-foreground mt-2">
-              Buyers: 10,234 | Sellers: 2,224
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm">Total Orders</CardTitle>
-            <ShoppingBag className="size-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl">36,000</div>
-            <p className="text-xs text-muted-foreground">
-              <span className="text-green-600">+24.5%</span> from last month
-            </p>
-            <div className="text-xs text-muted-foreground mt-2">
-              Pending: 234 | Completed: 35,102
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm">Platform Revenue</CardTitle>
+            <CardTitle className="text-sm font-medium">Platform Revenue</CardTitle>
             <DollarSign className="size-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl">$1.34M</div>
-            <p className="text-xs text-muted-foreground">
-              <span className="text-green-600">+32.1%</span> from last month
+            <div className="text-2xl font-bold">{fmtCurrency(revenue.total)}</div>
+            <GrowthBadge pct={revenue.growthPercent} />
+            <p className="text-xs text-muted-foreground mt-1">
+              Prev period: {fmtCurrency(revenue.previousPeriod)}
             </p>
-            <div className="text-xs text-muted-foreground mt-2">
-              Commission: $134K (10%)
-            </div>
           </CardContent>
         </Card>
 
+        {/* Orders */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm">Total Products</CardTitle>
+            <CardTitle className="text-sm font-medium">Total Orders</CardTitle>
+            <ShoppingBag className="size-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{orders.total.toLocaleString()}</div>
+            <p className="text-xs text-muted-foreground mt-1">
+              Pending: {orders.pending} · Delivered: {orders.delivered}
+            </p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Avg. value: {fmtCurrency(revenue.averageOrderValue)}
+            </p>
+          </CardContent>
+        </Card>
+
+        {/* Users */}
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Total Users</CardTitle>
+            <Users className="size-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{users.totalUsers.toLocaleString()}</div>
+            <p className="text-xs text-muted-foreground mt-1">
+              Buyers: {users.totalBuyers.toLocaleString()} · Sellers: {users.totalSellers}
+            </p>
+            <p className="text-xs text-green-600 mt-0.5">+{users.newUsersThisPeriod} new this period</p>
+          </CardContent>
+        </Card>
+
+        {/* Products */}
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Total Products</CardTitle>
             <Package className="size-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl">8,945</div>
-            <p className="text-xs text-muted-foreground">
-              <span className="text-blue-600">156</span> pending approval
-            </p>
-            <div className="text-xs text-muted-foreground mt-2">
-              Active: 8,234 | Inactive: 711
-            </div>
+            <div className="text-2xl font-bold">{products.total.toLocaleString()}</div>
+            <p className="text-xs text-muted-foreground mt-1">Active: {products.active.toLocaleString()}</p>
+            {products.outOfStock > 0 && (
+              <p className="text-xs text-red-500 mt-0.5">{products.outOfStock} out of stock</p>
+            )}
           </CardContent>
         </Card>
       </div>
 
-      {/* Charts */}
+      {/* ── Revenue + Pie ─────────────────────────────────────────────────── */}
       <div className="grid gap-4 md:grid-cols-3">
         <Card className="md:col-span-2">
           <CardHeader>
-            <CardTitle>Platform Growth</CardTitle>
-            <CardDescription>Users, orders, and revenue trends</CardDescription>
+            <CardTitle>Revenue Trend</CardTitle>
+            <CardDescription>Daily platform revenue over the last 30 days</CardDescription>
           </CardHeader>
           <CardContent>
-            <ResponsiveContainer width="100%" height={300}>
-              <LineChart data={platformData}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="month" />
-                <YAxis yAxisId="left" />
-                <YAxis yAxisId="right" orientation="right" />
-                <Tooltip />
-                <Legend />
-                <Line
-                  yAxisId="left"
-                  type="monotone"
-                  dataKey="users"
-                  stroke="#3B82F6"
-                  strokeWidth={2}
+            <ResponsiveContainer width="100%" height={280}>
+              <AreaChart data={trendChartData}>
+                <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+                <XAxis dataKey="date" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
+                <YAxis
+                  tick={{ fontSize: 11 }}
+                  tickFormatter={(v) =>
+                    v >= 1_000_000 ? `${(v / 1_000_000).toFixed(0)}M` : `${(v / 1_000).toFixed(0)}K`
+                  }
                 />
-                <Line
-                  yAxisId="left"
-                  type="monotone"
-                  dataKey="orders"
-                  stroke="#10b981"
-                  strokeWidth={2}
+                <Tooltip formatter={(v: number) => [fmtCurrency(v), "Revenue"]} />
+                <Area
+                  type="monotone" dataKey="revenue"
+                  stroke="#3B82F6" fill="#3B82F6" fillOpacity={0.15} strokeWidth={2}
                 />
-                <Line
-                  yAxisId="right"
-                  type="monotone"
-                  dataKey="revenue"
-                  stroke="#f59e0b"
-                  strokeWidth={2}
-                />
-              </LineChart>
+              </AreaChart>
             </ResponsiveContainer>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle>Sales by Category</CardTitle>
-            <CardDescription>Product category distribution</CardDescription>
+            <CardTitle>Order Status</CardTitle>
+            <CardDescription>Distribution across statuses</CardDescription>
           </CardHeader>
           <CardContent>
-            <ResponsiveContainer width="100%" height={300}>
-              <PieChart>
-                <Pie
-                  data={categoryData}
-                  cx="50%"
-                  cy="50%"
-                  labelLine={false}
-                  label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                  outerRadius={80}
-                  fill="#8884d8"
-                  dataKey="value"
-                >
-                  {categoryData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
+            {orderPieData.length === 0 ? (
+              <p className="text-sm text-muted-foreground py-8 text-center">No order data yet.</p>
+            ) : (
+              <>
+                <ResponsiveContainer width="100%" height={180}>
+                  <PieChart>
+                    <Pie
+                      data={orderPieData} cx="50%" cy="50%"
+                      outerRadius={70} dataKey="value" strokeWidth={2}
+                    >
+                      {orderPieData.map((entry, i) => (
+                        <Cell key={i} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(v: number, name: string) => [v.toLocaleString(), name]} />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="space-y-1.5 mt-2">
+                  {orderPieData.map(({ name, value, color }) => (
+                    <div key={name} className="flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-1.5">
+                        <div className="size-2.5 rounded-full" style={{ backgroundColor: color }} />
+                        <span>{name}</span>
+                      </div>
+                      <span className="text-muted-foreground">{value.toLocaleString()}</span>
+                    </div>
                   ))}
-                </Pie>
-                <Tooltip />
-              </PieChart>
-            </ResponsiveContainer>
+                </div>
+              </>
+            )}
           </CardContent>
         </Card>
       </div>
 
-      {/* Recent Activity & System Status */}
+      {/* ── Daily Orders Line Chart ───────────────────────────────────────── */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Daily Order Volume</CardTitle>
+          <CardDescription>Orders placed per day over the last 30 days</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ResponsiveContainer width="100%" height={220}>
+            <LineChart data={trendChartData}>
+              <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+              <XAxis dataKey="date" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
+              <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
+              <Tooltip formatter={(v: number) => [v, "Orders"]} />
+              <Line type="monotone" dataKey="orders" stroke="#10b981" strokeWidth={2} dot={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </CardContent>
+      </Card>
+
+      {/* ── Top Sellers & Top Products ────────────────────────────────────── */}
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Recent Activity</CardTitle>
-            <CardDescription>Latest platform events</CardDescription>
+            <CardTitle className="flex items-center gap-2">
+              <Store className="size-4" />
+              Top Sellers
+            </CardTitle>
+            <CardDescription>Highest revenue sellers this period</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
-              {recentActivity.map((activity, index) => (
-                <div key={index} className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <p>{activity.user}</p>
-                    <p className="text-sm text-muted-foreground">{activity.action}</p>
+            {topSellers.length === 0 ? (
+              <p className="text-sm text-muted-foreground py-8 text-center">No seller data yet.</p>
+            ) : (
+              <div className="space-y-3">
+                {topSellers.map((seller, i) => (
+                  <div key={seller.sellerId} className="flex items-center gap-3">
+                    <span className="text-sm text-muted-foreground w-5 text-right shrink-0">{i + 1}</span>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate">{seller.sellerName}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {seller.totalOrders} orders · {seller.totalProductsSold} units
+                      </p>
+                    </div>
+                    <span className="text-sm font-semibold text-primary shrink-0">
+                      {fmtCurrency(seller.totalRevenue)}
+                    </span>
                   </div>
-                  <div className="text-right">
-                    <StatusBadge status={activity.status} />
-                    <p className="text-xs text-muted-foreground mt-1">{activity.time}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle>System Status</CardTitle>
-            <CardDescription>Health monitoring</CardDescription>
+            <CardTitle className="flex items-center gap-2">
+              <TrendingUp className="size-4" />
+              Top Products
+            </CardTitle>
+            <CardDescription>Best selling products platform-wide</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p>API Response Time</p>
-                  <p className="text-sm text-muted-foreground">Average: 142ms</p>
-                </div>
-                <StatusBadge status="active" />
+            {topProducts.length === 0 ? (
+              <p className="text-sm text-muted-foreground py-8 text-center">No product data yet.</p>
+            ) : (
+              <div className="space-y-3">
+                {topProducts.slice(0, 8).map((product, i) => (
+                  <div key={product.productId} className="flex items-center gap-3">
+                    <span className="text-sm text-muted-foreground w-5 text-right shrink-0">{i + 1}</span>
+                    {product.thumbnailUrl && (
+                      <img
+                        src={product.thumbnailUrl}
+                        alt={product.productName}
+                        className="size-8 rounded object-cover shrink-0"
+                      />
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate">{product.productName}</p>
+                      <p className="text-xs text-muted-foreground">{product.unitsSold} units sold</p>
+                    </div>
+                    <span className="text-sm font-semibold text-primary shrink-0">
+                      {fmtCurrency(product.revenue)}
+                    </span>
+                  </div>
+                ))}
               </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p>Database Status</p>
-                  <p className="text-sm text-muted-foreground">Connections: 45/100</p>
-                </div>
-                <StatusBadge status="active" />
-              </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p>Queue Processing</p>
-                  <p className="text-sm text-muted-foreground">Messages: 23 pending</p>
-                </div>
-                <StatusBadge status="pending" />
-              </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p>Error Rate</p>
-                  <p className="text-sm text-muted-foreground">0.02% (12 errors/hour)</p>
-                </div>
-                <StatusBadge status="active" />
-              </div>
-            </div>
+            )}
           </CardContent>
         </Card>
       </div>

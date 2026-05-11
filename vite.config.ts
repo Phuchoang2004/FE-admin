@@ -21,5 +21,11 @@ export default defineConfig({
   server: {
     port: 3001,
     open: true,
+    proxy: {
+      "/uploads": {
+        target: "http://localhost:8080",
+        changeOrigin: true,
+      },
+    },
   },
 })
