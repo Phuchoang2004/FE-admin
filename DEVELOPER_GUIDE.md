@@ -4,7 +4,7 @@ This guide applies to the admin-only frontend (`FE-admin`). Routes are root-base
 
 Complete technical documentation for developers working on the frontend application.
 
-## Table of Contents
+## Table of Contents 
 
 1. [Overview](#overview)
 2. [Technology Stack](#technology-stack)
