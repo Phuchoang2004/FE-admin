@@ -20,6 +20,7 @@ export type OrderItemDto = {
   unitPrice: number;
   subtotal: number;
   sellerId: number;
+  sellerName?: string;
 };
 
 export type OrderDto = {

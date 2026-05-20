@@ -3,7 +3,6 @@ import { useAuth } from "../context/auth-context";
 
 // Auth Pages
 import { LoginPage } from "../components/shared/pages/auth/login/page";
-import { RegisterPage } from "../components/shared/pages/auth/register/page";
 import { ForgotPasswordPage } from "../components/shared/pages/auth/forgot-password/page";
 import { EmailVerifiedPage } from "../components/shared/pages/auth/email-verified/page";
 
@@ -59,20 +58,8 @@ export function AppRoutes({ onLogout }: AppRoutesProps) {
         element={
           <AuthRoute>
             <LoginPage
-              onSwitchToRegister={() => navigate("/register")}
               onForgotPassword={() => navigate("/forgot-password")}
               onLoginSuccess={handleLoginSuccess}
-            />
-          </AuthRoute>
-        }
-      />
-      <Route
-        path="/register"
-        element={
-          <AuthRoute>
-            <RegisterPage
-              onSwitchToLogin={() => navigate("/login")}
-              onRegisterSuccess={() => navigate("/email-verified")}
             />
           </AuthRoute>
         }

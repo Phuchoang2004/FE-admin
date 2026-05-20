@@ -27,6 +27,7 @@ import {
   Tag,
   Tooltip,
   Typography,
+  theme,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { ImageWithFallback } from "../../shared/components/image-with-fallback";
@@ -114,6 +115,17 @@ const parseParentProductId = (variantAttributes?: string): number | undefined =>
 
 export function ProductsPage() {
   const queryClient = useQueryClient();
+  const { token } = theme.useToken();
+  // Theme-aware style for the inline SKU code chips — uses AntD tokens so the
+  // text stays readable in both light and dark mode (a hard-coded light grey
+  // background previously rendered the code invisible against dark text).
+  const skuCodeStyle: React.CSSProperties = {
+    fontSize: 11,
+    background: token.colorFillSecondary,
+    color: token.colorText,
+    padding: "2px 6px",
+    borderRadius: 4,
+  };
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<ProductStatusFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState<number | undefined>(undefined);
@@ -128,7 +140,7 @@ export function ProductsPage() {
     staleTime: 5 * 60 * 1000,
   });
 
-  const { data, isLoading, refetch } = useQuery<ProductWithStatus[]>({
+  const { data, isLoading, isFetching, refetch } = useQuery<ProductWithStatus[]>({
     queryKey: ["admin-products-moderation"],
     queryFn: async () => {
       const statuses: ProductStatus[] = ["active", "inactive", "draft", "archived"];
@@ -142,7 +154,11 @@ export function ProductsPage() {
           });
           return products.map((product) => ({
             ...product,
-            resolvedStatus: status,
+            // Trust the product's own status from the response, not the
+            // bucket it was fetched from. A product can show up in multiple
+            // buckets when `includeSuspended` is true; using the per-row
+            // status keeps the table and the detail modal consistent.
+            resolvedStatus: (product.status as ProductStatus) ?? status,
           }));
         }),
       );
@@ -439,7 +455,7 @@ export function ProductsPage() {
               key: "sku",
               width: 180,
               render: (_, r) => (
-                <code style={{ fontSize: 11, background: "#f5f5f5", padding: "2px 6px", borderRadius: 4 }}>
+                <code style={skuCodeStyle}>
                   {r.sellerSku || r.sku}
                 </code>
               ),
@@ -683,7 +699,7 @@ export function ProductsPage() {
             />
           </Col>
           <Col flex="none">
-            <Button icon={<ReloadOutlined />} onClick={() => refetch()}>
+            <Button icon={<ReloadOutlined spin={isFetching} />} onClick={() => refetch()} loading={isFetching}>
               Refresh
             </Button>
           </Col>
@@ -820,7 +836,11 @@ export function ProductsPage() {
                     <strong>Price:</strong> {fmtVND(Number(selectedProduct.price || 0))}
                   </Text>
                   <Text>
-                    <strong>Status:</strong> {getStatusTag(selectedProduct.status)}
+                    <strong>Status:</strong>{" "}
+                    {getStatusTag(
+                      products.find((p) => p.id === selectedProduct.id)?.resolvedStatus ??
+                        selectedProduct.status,
+                    )}
                   </Text>
                 </Space>
               </Col>
@@ -862,7 +882,7 @@ export function ProductsPage() {
                       key: "sku",
                       width: 160,
                       render: (_, r) => (
-                        <code style={{ fontSize: 11, background: "#f5f5f5", padding: "2px 6px", borderRadius: 4 }}>
+                        <code style={skuCodeStyle}>
                           {r.sellerSku || r.sku}
                         </code>
                       ),

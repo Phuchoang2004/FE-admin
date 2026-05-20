@@ -2,8 +2,6 @@ import { useState, useEffect } from "react";
 import {
   User,
   MapPin,
-  CreditCard,
-  Package,
   Settings,
   Camera,
   Mail,
@@ -14,12 +12,13 @@ import {
   Loader2,
   LogOut,
   Globe,
-  Clock,
+  Trash2,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "../../../ui/card";
 import { Button } from "../../../ui/button";
 import { Input } from "../../../ui/input";
 import { Label } from "../../../ui/label";
+import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "../../../ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../../ui/tabs";
 import { Badge } from "../../../ui/badge";
 import { Separator } from "../../../ui/separator";
@@ -28,6 +27,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { toast } from "sonner";
 import { useAuth } from "../../../../lib/auth-context";
 import { getUploadUrl, uploadFile } from "../../../../lib/api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchMyAddresses, createAddress, deleteAddress, type AddressDto } from "../../../../lib/api/addresses";
 
 interface ProfilePageProps {
   onNavigate: (page: string) => void;
@@ -50,8 +51,6 @@ function SharedProfile({ onNavigate, onLogout }: ProfilePageProps) {
     gender: "",
     bio: "",
     preferredLanguage: "",
-    preferredCurrency: "",
-    timezone: "",
   });
 
   useEffect(() => {
@@ -66,8 +65,6 @@ function SharedProfile({ onNavigate, onLogout }: ProfilePageProps) {
         gender: user.gender || "",
         bio: user.bio || "",
         preferredLanguage: user.preferredLanguage || "",
-        preferredCurrency: user.preferredCurrency || "",
-        timezone: user.timezone || "",
       });
     }
   }, [user]);
@@ -87,8 +84,6 @@ function SharedProfile({ onNavigate, onLogout }: ProfilePageProps) {
         gender: formData.gender || undefined,
         bio: formData.bio || undefined,
         preferredLanguage: formData.preferredLanguage || undefined,
-        preferredCurrency: formData.preferredCurrency || undefined,
-        timezone: formData.timezone || undefined,
       });
       setIsEditingProfile(false);
       toast.success("Profile updated successfully!");
@@ -242,22 +237,18 @@ function SharedProfile({ onNavigate, onLogout }: ProfilePageProps) {
           {/* Main Content */}
           <div className="lg:col-span-3">
             <Tabs defaultValue="profile" className="space-y-6">
-              <TabsList className="grid w-full grid-cols-4 bg-card rounded-xl p-1 shadow-sm border border-border/50 min-w-[320px] md:min-w-[480px] mx-auto mb-4 h-14">
-                <TabsTrigger value="profile" className="gap-2 h-full text-base">
+              <TabsList className="flex w-full bg-card rounded-xl p-1 shadow-sm border border-border/50 mb-4 h-14">
+                <TabsTrigger value="profile" className="flex-1 gap-2 h-full text-base">
                   <User className="size-4" />
-                  <span className="hidden sm:inline">Profile</span>
+                  <span>Profile</span>
                 </TabsTrigger>
-                <TabsTrigger value="orders" className="gap-2 h-full text-base">
-                  <Package className="size-4" />
-                  <span className="hidden sm:inline">Orders</span>
-                </TabsTrigger>
-                <TabsTrigger value="addresses" className="gap-2 h-full text-base">
+                <TabsTrigger value="addresses" className="flex-1 gap-2 h-full text-base">
                   <MapPin className="size-4" />
-                  <span className="hidden sm:inline">Addresses</span>
+                  <span>Addresses</span>
                 </TabsTrigger>
-                <TabsTrigger value="settings" className="gap-2 h-full text-base">
+                <TabsTrigger value="settings" className="flex-1 gap-2 h-full text-base">
                   <Settings className="size-4" />
-                  <span className="hidden sm:inline">Settings</span>
+                  <span>Settings</span>
                 </TabsTrigger>
               </TabsList>
 
@@ -397,7 +388,7 @@ function SharedProfile({ onNavigate, onLogout }: ProfilePageProps) {
                     <CardTitle>Preferences</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    <div className="grid md:grid-cols-3 gap-4">
+                    <div className="grid md:grid-cols-2 gap-4">
                       <div className="space-y-2">
                         <Label htmlFor="language">Language</Label>
                         <div className="relative">
@@ -419,71 +410,6 @@ function SharedProfile({ onNavigate, onLogout }: ProfilePageProps) {
                           </Select>
                         </div>
                       </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="currency">Currency</Label>
-                        <div className="relative">
-                          <CreditCard className="absolute left-3 top-3 size-4 text-muted-foreground" />
-                          <Select
-                            value={formData.preferredCurrency}
-                            onValueChange={(value) => handleChange("preferredCurrency", value)}
-                            disabled={!isEditingProfile}
-                          >
-                            <SelectTrigger className="pl-10">
-                              <SelectValue placeholder="Select currency" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="USD">USD ($)</SelectItem>
-                              <SelectItem value="VND">VND (₫)</SelectItem>
-                              <SelectItem value="EUR">EUR (€)</SelectItem>
-                              <SelectItem value="GBP">GBP (£)</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="timezone">Timezone</Label>
-                        <div className="relative">
-                          <Clock className="absolute left-3 top-3 size-4 text-muted-foreground" />
-                          <Select
-                            value={formData.timezone}
-                            onValueChange={(value) => handleChange("timezone", value)}
-                            disabled={!isEditingProfile}
-                          >
-                            <SelectTrigger className="pl-10">
-                              <SelectValue placeholder="Select timezone" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="Asia/Ho_Chi_Minh">Vietnam (GMT+7)</SelectItem>
-                              <SelectItem value="America/New_York">Eastern (GMT-5)</SelectItem>
-                              <SelectItem value="America/Los_Angeles">Pacific (GMT-8)</SelectItem>
-                              <SelectItem value="Europe/London">London (GMT+0)</SelectItem>
-                              <SelectItem value="Asia/Tokyo">Tokyo (GMT+9)</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              </TabsContent>
-
-              {/* Orders Tab */}
-              <TabsContent value="orders">
-                <Card className="rounded-xl shadow-sm border border-border/50">
-                  <CardHeader>
-                    <div className="flex items-center justify-between">
-                      <CardTitle className="text-foreground">Recent Orders</CardTitle>
-                      <Button variant="outline" onClick={() => onNavigate("orders")}>
-                        View All Orders
-                      </Button>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="flex flex-col items-center justify-center py-12 text-center">
-                      <Package className="size-12 text-muted-foreground mb-4" />
-                      <h3 className="text-lg font-medium mb-2">No orders yet</h3>
-                      <p className="text-muted-foreground mb-4">When you make a purchase, your orders will appear here.</p>
-                      <Button onClick={() => onNavigate("products")}>Start Shopping</Button>
                     </div>
                   </CardContent>
                 </Card>
@@ -491,25 +417,7 @@ function SharedProfile({ onNavigate, onLogout }: ProfilePageProps) {
 
               {/* Addresses Tab */}
               <TabsContent value="addresses">
-                <Card className="rounded-xl shadow-sm border border-border/50">
-                  <CardHeader>
-                    <div className="flex items-center justify-between">
-                      <CardTitle className="text-foreground">Saved Addresses</CardTitle>
-                      <Button>
-                        <MapPin className="size-4 mr-2" />
-                        Add New
-                      </Button>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="flex flex-col items-center justify-center py-12 text-center">
-                      <MapPin className="size-12 text-muted-foreground mb-4" />
-                      <h3 className="text-lg font-medium mb-2">No addresses saved</h3>
-                      <p className="text-muted-foreground mb-4">Add an address for faster checkout.</p>
-                      <Button variant="outline">Add Address</Button>
-                    </div>
-                  </CardContent>
-                </Card>
+                <AddressBook />
               </TabsContent>
 
               {/* Settings Tab */}
@@ -525,7 +433,7 @@ function SharedProfile({ onNavigate, onLogout }: ProfilePageProps) {
                           <p className="font-medium">Change Password</p>
                           <p className="text-sm text-muted-foreground">Update your account password</p>
                         </div>
-                        <Button variant="outline">Change</Button>
+                        <Button variant="outline" onClick={() => onNavigate("change-password")}>Change</Button>
                       </div>
                       <Separator />
                       <div className="flex items-center justify-between">
@@ -534,14 +442,6 @@ function SharedProfile({ onNavigate, onLogout }: ProfilePageProps) {
                           <p className="text-sm text-muted-foreground">Add an extra layer of security</p>
                         </div>
                         <Button variant="outline">Enable</Button>
-                      </div>
-                      <Separator />
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="font-medium">Delete Account</p>
-                          <p className="text-sm text-muted-foreground">Permanently delete your account and all data</p>
-                        </div>
-                        <Button variant="destructive">Delete</Button>
                       </div>
                     </CardContent>
                   </Card>
@@ -554,7 +454,7 @@ function SharedProfile({ onNavigate, onLogout }: ProfilePageProps) {
                       <div className="flex items-center justify-between">
                         <div>
                           <p className="font-medium">Email Notifications</p>
-                          <p className="text-sm text-muted-foreground">Receive updates about your orders</p>
+                          <p className="text-sm text-muted-foreground">Receive updates about your account</p>
                         </div>
                         <Button variant="outline">Configure</Button>
                       </div>
@@ -562,7 +462,7 @@ function SharedProfile({ onNavigate, onLogout }: ProfilePageProps) {
                       <div className="flex items-center justify-between">
                         <div>
                           <p className="font-medium">Marketing Emails</p>
-                          <p className="text-sm text-muted-foreground">Get updates on sales and new arrivals</p>
+                          <p className="text-sm text-muted-foreground">Get updates on news and announcements</p>
                         </div>
                         <Button variant="outline">Configure</Button>
                       </div>
@@ -575,6 +475,221 @@ function SharedProfile({ onNavigate, onLogout }: ProfilePageProps) {
         </div>
       </div>
     </div>
+  );
+}
+
+// ── Address Book ─────────────────────────────────────────────────────────────
+
+/** Red asterisk marking a required field. */
+const Req = () => <span className="text-destructive ml-0.5">*</span>;
+
+function AddressBook() {
+  const queryClient = useQueryClient();
+  const { data: addresses = [], isLoading } = useQuery<AddressDto[]>({
+    queryKey: ["my-addresses"],
+    queryFn: fetchMyAddresses,
+  });
+
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({
+    label: "Home",
+    recipientName: "",
+    phone: "",
+    addressLine1: "",
+    addressLine2: "",
+    city: "",
+    stateProvince: "",
+    postalCode: "",
+    country: "Vietnam",
+    isDefaultShipping: false,
+  });
+
+  const createMutation = useMutation({
+    mutationFn: () => createAddress({ ...form, type: "house" }),
+    onSuccess: () => {
+      toast.success("Address added");
+      queryClient.invalidateQueries({ queryKey: ["my-addresses"] });
+      setShowForm(false);
+      setForm({
+        label: "Home", recipientName: "", phone: "",
+        addressLine1: "", addressLine2: "", city: "",
+        stateProvince: "", postalCode: "", country: "Vietnam",
+        isDefaultShipping: false,
+      });
+    },
+    onError: (err: any) =>
+      toast.error(err?.response?.data?.message ?? "Failed to add address"),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => deleteAddress(id),
+    onSuccess: () => {
+      toast.success("Address deleted");
+      queryClient.invalidateQueries({ queryKey: ["my-addresses"] });
+    },
+    onError: (err: any) =>
+      toast.error(err?.response?.data?.message ?? "Failed to delete"),
+  });
+
+  // Validate required fields client-side so the user gets a clear message
+  // instead of an opaque 400 Bad Request from the server.
+  const handleSaveAddress = () => {
+    const required: Array<[keyof typeof form, string]> = [
+      ["label", "Label"],
+      ["recipientName", "Recipient Name"],
+      ["phone", "Phone"],
+      ["addressLine1", "Address Line 1"],
+      ["city", "City"],
+      ["stateProvince", "Province"],
+      ["postalCode", "Postal Code"],
+      ["country", "Country"],
+    ];
+    const missing = required.filter(([key]) => !String(form[key] ?? "").trim());
+    if (missing.length > 0) {
+      toast.error(`Please fill in: ${missing.map(([, label]) => label).join(", ")}`);
+      return;
+    }
+    createMutation.mutate();
+  };
+
+  return (
+    <Card className="rounded-xl shadow-sm border border-border/50">
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-foreground">Saved Addresses</CardTitle>
+          <Button onClick={() => setShowForm((s) => !s)}>
+            <MapPin className="size-4 mr-2" />
+            {showForm ? "Cancel" : "Add New"}
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {showForm && (
+          <div className="rounded-md border p-4 space-y-3 bg-muted/30">
+            <p className="text-xs text-muted-foreground">
+              Fields marked <Req /> are required.
+            </p>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <Label>Label<Req /></Label>
+                <Input value={form.label} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} placeholder="Home / Office / …" />
+              </div>
+              <div>
+                <Label>Recipient Name<Req /></Label>
+                <Input value={form.recipientName} onChange={(e) => setForm((f) => ({ ...f, recipientName: e.target.value }))} />
+              </div>
+              <div>
+                <Label>Phone<Req /></Label>
+                <Input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
+              </div>
+              <div>
+                <Label>Country<Req /></Label>
+                <Input value={form.country} onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))} />
+              </div>
+            </div>
+            <div>
+              <Label>Address Line 1<Req /></Label>
+              <Input value={form.addressLine1} onChange={(e) => setForm((f) => ({ ...f, addressLine1: e.target.value }))} />
+            </div>
+            <div>
+              <Label>Address Line 2 (optional)</Label>
+              <Input value={form.addressLine2} onChange={(e) => setForm((f) => ({ ...f, addressLine2: e.target.value }))} />
+            </div>
+            <div className="grid sm:grid-cols-3 gap-3">
+              <div>
+                <Label>City<Req /></Label>
+                <Input value={form.city} onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))} />
+              </div>
+              <div>
+                <Label>Province<Req /></Label>
+                <Input value={form.stateProvince} onChange={(e) => setForm((f) => ({ ...f, stateProvince: e.target.value }))} />
+              </div>
+              <div>
+                <Label>Postal Code<Req /></Label>
+                <Input value={form.postalCode} onChange={(e) => setForm((f) => ({ ...f, postalCode: e.target.value }))} />
+              </div>
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={form.isDefaultShipping}
+                onChange={(e) => setForm((f) => ({ ...f, isDefaultShipping: e.target.checked }))}
+              />
+              Set as default shipping address
+            </label>
+            <div className="flex gap-2 justify-end">
+              <Button variant="outline" onClick={() => setShowForm(false)} disabled={createMutation.isPending}>
+                Cancel
+              </Button>
+              <Button onClick={handleSaveAddress} disabled={createMutation.isPending}>
+                {createMutation.isPending && <Loader2 className="size-4 mr-2 animate-spin" />}
+                Save Address
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {isLoading ? (
+          <div className="py-8 text-center"><Loader2 className="size-6 animate-spin mx-auto text-muted-foreground" /></div>
+        ) : addresses.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-12 text-center">
+            <MapPin className="size-12 text-muted-foreground mb-4" />
+            <h3 className="text-lg font-medium mb-2">No addresses saved</h3>
+            <p className="text-muted-foreground mb-4">Add an address to keep your contact details handy.</p>
+          </div>
+        ) : (
+          <div className="grid sm:grid-cols-2 gap-3">
+            {addresses.map((a) => (
+              <div key={a.addressId} className="rounded-md border p-4 relative">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="font-medium">{a.label || "Address"}</span>
+                  {a.isDefaultShipping && (
+                    <Badge variant="outline" className="text-xs">Default</Badge>
+                  )}
+                </div>
+                <p className="text-sm">{a.recipientName} · {a.phone}</p>
+                <p className="text-sm text-muted-foreground">
+                  {[a.addressLine1, a.addressLine2, a.city, a.stateProvince, a.country].filter(Boolean).join(", ")}
+                </p>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="absolute top-2 right-2 size-8 text-destructive hover:text-destructive"
+                      disabled={deleteMutation.isPending}
+                      aria-label="Delete address"
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-64">
+                    <p className="text-sm font-medium mb-1">Delete this address?</p>
+                    <p className="text-xs text-muted-foreground mb-3">
+                      "{a.label || "This address"}" will be removed permanently.
+                    </p>
+                    <div className="flex justify-end gap-2">
+                      <PopoverClose asChild>
+                        <Button variant="outline" size="sm">Cancel</Button>
+                      </PopoverClose>
+                      <PopoverClose asChild>
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          onClick={() => deleteMutation.mutate(a.addressId)}
+                        >
+                          Delete
+                        </Button>
+                      </PopoverClose>
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

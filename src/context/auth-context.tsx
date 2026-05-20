@@ -28,17 +28,11 @@ const USER_KEY = "user";
 const ROLE_KEY = "user_role";
 const APP_ROLE: UserRole = "admin";
 
-const ROLE_VALUE_MAP: Record<UserRole, number> = {
-  buyer: 0,
-  seller: 1,
-  admin: 2,
-};
-
 const INVALID_CREDENTIALS_ERROR = "Invalid credentials";
 
 const hasRequiredRole = (user: UserProfile | null, requiredRole: UserRole = APP_ROLE): boolean => {
   const roles = user?.roles ?? [];
-  return roles.includes(ROLE_VALUE_MAP[requiredRole]);
+  return roles.includes(requiredRole);
 };
 
 const hasNoRoleData = (user: UserProfile | null): boolean => {
@@ -51,7 +45,7 @@ const canAccessPortal = (user: UserProfile | null, fallbackRole: UserRole): bool
   return hasNoRoleData(user) && fallbackRole === APP_ROLE;
 };
 
-const withFallbackRoles = (profile: UserProfile, fallbackRoles: number[]): UserProfile => {
+const withFallbackRoles = (profile: UserProfile, fallbackRoles: string[]): UserProfile => {
   if (!hasNoRoleData(profile)) return profile;
   return { ...profile, roles: fallbackRoles };
 };
@@ -59,9 +53,9 @@ const withFallbackRoles = (profile: UserProfile, fallbackRoles: number[]): UserP
 const resolveRole = (user: UserProfile | null, preferredRole: UserRole = APP_ROLE): UserRole => {
   const roles = user?.roles ?? [];
   if (roles.length === 0) return preferredRole;
-  if (roles.includes(ROLE_VALUE_MAP[preferredRole])) return preferredRole;
-  if (roles.includes(ROLE_VALUE_MAP.admin)) return "admin";
-  if (roles.includes(ROLE_VALUE_MAP.seller)) return "seller";
+  if (roles.includes(preferredRole)) return preferredRole;
+  if (roles.includes("admin")) return "admin";
+  if (roles.includes("seller")) return "seller";
   return "buyer";
 };
 
@@ -93,7 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             return;
           }
           const role = hasNoRoleData(profile) ? savedRole : resolveRole(profile, savedRole);
-          const profileWithRoles = withFallbackRoles(profile, [ROLE_VALUE_MAP[role]]);
+          const profileWithRoles = withFallbackRoles(profile, [role]);
           localStorage.setItem(ROLE_KEY, role);
           setState({
             user: profileWithRoles,

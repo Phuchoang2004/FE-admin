@@ -348,7 +348,9 @@ const enrichProductsWithSkus = async (products: Product[]): Promise<Product[]> =
 // ==================== PUBLIC API ====================
 
 export const fetchProducts = async (params?: ProductQueryParams): Promise<Product[]> => {
-  const res = await api.get<ApiResponse<any>>(`/products${buildQueryString(params)}`);
+  // Admin list endpoint — returns ProductSummaryDto (incl. moderation status),
+  // unlike the public /products endpoint which omits status.
+  const res = await api.get<ApiResponse<any>>(`/products/admin${buildQueryString(params)}`);
   return extractItems(unwrapData(res.data)).map(mapProduct);
 };
 

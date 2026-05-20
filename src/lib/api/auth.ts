@@ -18,7 +18,7 @@ export type UserProfile = {
   status: string;
   createdAt: string;
   updatedAt: string;
-  roles: number[];
+  roles: string[];
 };
 
 export type AuthResponse = {
@@ -68,11 +68,18 @@ const unwrapMessage = (response: ApiResponse<unknown> | Record<string, any>): st
   return response?.message 
 };
 
-const mapRoles = (roles: unknown): number[] => {
+// The backend returns role names as strings ("admin", "seller", "buyer").
+// Older responses used numeric indexes — keep a fallback so both shapes work.
+const ROLE_NAME_BY_INDEX: Record<number, string> = { 0: "buyer", 1: "seller", 2: "admin" };
+const mapRoles = (roles: unknown): string[] => {
   if (!Array.isArray(roles)) return [];
   return roles
-    .map((role) => Number(role))
-    .filter((role) => Number.isInteger(role));
+    .map((role) => {
+      if (typeof role === "string") return role.trim().toLowerCase();
+      if (typeof role === "number") return ROLE_NAME_BY_INDEX[role] ?? "";
+      return "";
+    })
+    .filter((role) => role.length > 0);
 };
 
 const mapUserProfile = (profile: any): UserProfile => ({
@@ -129,4 +136,14 @@ export const updateProfile = async (payload: UserUpdatePayload): Promise<UserPro
   const data = unwrapData<UserProfile>(res.data);
   if (!data) throw new Error(unwrapMessage(res.data) || "Failed to update profile");
   return mapUserProfile(data);
+};
+
+export type ChangePasswordPayload = {
+  currentPassword: string;
+  newPassword: string;
+};
+
+export const changePassword = async (payload: ChangePasswordPayload): Promise<string> => {
+  const res = await api.post<ApiResponse<unknown>>("/auth/change-password", payload);
+  return unwrapMessage(res.data) || "Password changed successfully";
 };

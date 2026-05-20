@@ -62,7 +62,7 @@ export function UsersPage() {
   const [searchText, setSearchText] = useState("");
   const [roleFilter, setRoleFilter] = useState<number | undefined>(undefined);
 
-  const { data: usersData, isLoading, refetch } = useQuery({
+  const { data: usersData, isLoading, isFetching, refetch } = useQuery({
     queryKey: ["users", currentPage, pageSize, searchText, roleFilter],
     queryFn: () => fetchUsers({ pageNumber: currentPage, pageSize }),
   });
@@ -292,7 +292,7 @@ export function UsersPage() {
               <Button icon={<ReloadOutlined />} onClick={handleReset}>
                 Reset
               </Button>
-              <Button onClick={() => refetch()}>
+              <Button icon={<ReloadOutlined spin={isFetching} />} onClick={() => refetch()} loading={isFetching}>
                 Refresh
               </Button>
             </Space>
@@ -382,13 +382,15 @@ export function UsersPage() {
             <Input placeholder="Phone number" />
           </Form.Item>
 
-          <Form.Item
-            name="password"
-            label={editing ? "New Password (leave empty to keep current)" : "Password"}
-            rules={[{ required: !editing, message: "Please enter password" }]}
-          >
-            <Input.Password placeholder="Password" />
-          </Form.Item>
+          {!editing && (
+            <Form.Item
+              name="password"
+              label="Password"
+              rules={[{ required: true, message: "Please enter password" }]}
+            >
+              <Input.Password placeholder="Password" />
+            </Form.Item>
+          )}
 
           <Form.Item
             name="roles"

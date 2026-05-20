@@ -38,10 +38,23 @@ const unwrapData = <T>(response: ApiResponse<T> | Record<string, any>): T | unde
   return response?.data 
 };
 
+// The backend now returns role names as strings ("buyer"/"seller"/"admin").
+// The admin UI works with numeric role values, so normalise both shapes.
+const ROLE_INDEX_BY_NAME: Record<string, number> = { buyer: 0, seller: 1, admin: 2 };
 const mapRoles = (roles: unknown): number[] => {
   if (!Array.isArray(roles)) return [];
   return roles
-    .map((role) => Number(role))
+    .map((role) => {
+      if (typeof role === "number") return role;
+      if (typeof role === "string") {
+        const trimmed = role.trim();
+        if (trimmed === "") return NaN;
+        const asNum = Number(trimmed);
+        if (Number.isInteger(asNum)) return asNum;
+        return ROLE_INDEX_BY_NAME[trimmed.toLowerCase()] ?? NaN;
+      }
+      return NaN;
+    })
     .filter((role) => Number.isInteger(role));
 };
 

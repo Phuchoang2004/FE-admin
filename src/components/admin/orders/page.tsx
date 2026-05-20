@@ -84,7 +84,7 @@ function OrderDetailDialog({ orderId }: { orderId: number }) {
                 <div>
                   <p>{item.productName}</p>
                   {variantLabel && <p className="text-xs text-muted-foreground">{variantLabel}</p>}
-                  <p className="text-xs text-muted-foreground">SKU: {item.sku} · Qty: {item.quantity} · Seller #{item.sellerId}</p>
+                  <p className="text-xs text-muted-foreground">SKU: {item.sku} · Qty: {item.quantity} · Seller: {item.sellerName ?? `#${item.sellerId}`}</p>
                 </div>
                 <p className="text-primary">{fmtVND(item.subtotal)}</p>
               </div>

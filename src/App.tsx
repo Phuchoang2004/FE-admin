@@ -7,7 +7,6 @@ import { AuthProvider, useAuth } from "./context";
 
 // Auth Components - from new shared pages structure
 import { LoginPage } from "./components/shared/pages/auth/login";
-import { RegisterPage } from "./components/shared/pages/auth/register";
 import { ForgotPasswordPage } from "./components/shared/pages/auth/forgot-password";
 import { EmailVerifiedPage } from "./components/shared/pages/auth/email-verified";
 
@@ -86,20 +85,8 @@ function AppContent() {
           element={
             <AuthRoute>
               <LoginPage
-                onSwitchToRegister={() => navigate("/register")}
                 onForgotPassword={() => navigate("/forgot-password")}
                 onLoginSuccess={handleLoginSuccess}
-              />
-            </AuthRoute>
-          }
-        />
-        <Route
-          path="/register"
-          element={
-            <AuthRoute>
-              <RegisterPage
-                onSwitchToLogin={() => navigate("/login")}
-                onRegisterSuccess={() => navigate("/email-verified")}
               />
             </AuthRoute>
           }

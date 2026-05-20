@@ -6,7 +6,6 @@ import {
   Image as AntImage,
   Card as AntCard,
   Button as AntButton,
-  Popconfirm,
   Table,
   Tag,
   Input as AntInput,
@@ -61,6 +60,8 @@ const slugify = (value: string): string =>
 interface ImageDraft {
   url: string;
   file?: File;
+  /** Original stored path of an existing image (not a blob/display URL). */
+  originalUrl?: string;
 }
 
 interface CategoryFormData {
@@ -69,7 +70,6 @@ interface CategoryFormData {
   parentCategoryId: number | null;
   displayOrder: number;
   isCore: boolean;
-  isActive: boolean;
   image: ImageDraft | null;
 }
 
@@ -79,12 +79,10 @@ const emptyForm: CategoryFormData = {
   parentCategoryId: null,
   displayOrder: 0,
   isCore: false,
-  isActive: true,
   image: null,
 };
 
 type TypeFilter = "all" | "core" | "collection";
-type StatusFilter = "all" | "active" | "inactive";
 type ParentFilter = "all" | "root" | "child";
 
 export function CategoriesPage() {
@@ -103,11 +101,10 @@ export function CategoriesPage() {
   const [pageSize, setPageSize] = useState(10);
   const [searchText, setSearchText] = useState("");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [parentFilter, setParentFilter] = useState<ParentFilter>("all");
   const [expandedKeys, setExpandedKeys] = useState<readonly number[]>([]);
 
-  const { data: categories = [], isLoading, refetch } = useQuery({
+  const { data: categories = [], isLoading, isFetching, refetch } = useQuery({
     queryKey: ["admin-categories"],
     queryFn: fetchAllCategories,
   });
@@ -165,11 +162,9 @@ export function CategoriesPage() {
         : true;
       const matchesType =
         typeFilter === "core" ? cat.isCore : typeFilter === "collection" ? !cat.isCore : true;
-      const matchesStatus =
-        statusFilter === "active" ? cat.isActive : statusFilter === "inactive" ? !cat.isActive : true;
-      return matchesSearch && matchesType && matchesStatus;
+      return matchesSearch && matchesType;
     });
-  }, [rootCategories, categories, searchText, typeFilter, statusFilter, parentFilter]);
+  }, [rootCategories, categories, searchText, typeFilter, parentFilter]);
 
   // ---- Mutations ----
   const saveMutation = useMutation({
@@ -194,17 +189,6 @@ export function CategoriesPage() {
       toast.error(err?.response?.data?.message || err?.message || "Unable to delete category"),
   });
 
-  const toggleMutation = useMutation({
-    mutationFn: ({ categoryId, isActive }: { categoryId: number; isActive: boolean }) =>
-      saveCategory(categoryId, { isActive }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin-categories"] });
-      toast.success("Category status updated");
-    },
-    onError: (err: any) =>
-      toast.error(err?.response?.data?.message || err?.message || "Unable to update status"),
-  });
-
   // ---- Handlers ----
   const resetForm = () => {
     setForm(emptyForm);
@@ -215,7 +199,6 @@ export function CategoriesPage() {
   const handleReset = () => {
     setSearchText("");
     setTypeFilter("all");
-    setStatusFilter("all");
     setParentFilter("all");
     setCurrentPage(1);
   };
@@ -257,8 +240,9 @@ export function CategoriesPage() {
       parentCategoryId: category.parentCategoryId ?? null,
       displayOrder: category.displayOrder ?? 0,
       isCore: category.isCore,
-      isActive: category.isActive,
-      image: category.imageUrl ? { url: getUploadUrl(category.imageUrl) } : null,
+      image: category.imageUrl
+        ? { url: getUploadUrl(category.imageUrl), originalUrl: category.imageUrl }
+        : null,
     });
     setActiveTab("basic");
     setIsModalOpen(true);
@@ -284,9 +268,11 @@ export function CategoriesPage() {
       } finally {
         setIsUploading(false);
       }
-    } else if (form.image?.url) {
-      imageUrl = form.image.url.startsWith("http") ? undefined : form.image.url;
-    } else if (editingId) {
+    } else if (form.image) {
+      // Existing image kept as-is — send its original stored path back so the
+      // update doesn't drop the image (which forced re-uploading it).
+      imageUrl = form.image.originalUrl ?? form.image.url;
+    } else {
       imageUrl = undefined;
     }
 
@@ -297,7 +283,9 @@ export function CategoriesPage() {
       imageUrl,
       displayOrder: form.displayOrder ?? 0,
       isCore: form.isCore,
-      isActive: form.isActive,
+      // `isActive` is intentionally omitted — categories are always created
+      // active, and the Active switch in the table is the only path to
+      // deactivate, which goes through the delete endpoint above.
     };
 
     saveMutation.mutate({ id: editingId ?? undefined, payload });
@@ -383,7 +371,7 @@ export function CategoriesPage() {
               key: "slug",
               width: 180,
               render: (_, r) => (
-                <code style={{ fontSize: 11, background: "#f5f5f5", padding: "2px 6px", borderRadius: 4 }}>
+                <code className="bg-muted text-foreground" style={{ fontSize: 11, padding: "2px 6px", borderRadius: 4 }}>
                   {r.slug || "-"}
                 </code>
               ),
@@ -405,21 +393,6 @@ export function CategoriesPage() {
               key: "displayOrder",
               width: 70,
               render: (v: number | undefined) => v ?? 0,
-            },
-            {
-              title: "Active",
-              key: "isActive",
-              width: 80,
-              render: (_, r) => (
-                <Switch
-                  size="small"
-                  checked={r.isActive}
-                  loading={toggleMutation.isPending}
-                  onChange={(checked) =>
-                    toggleMutation.mutate({ categoryId: r.categoryId, isActive: checked })
-                  }
-                />
-              ),
             },
             {
               title: "",
@@ -446,16 +419,22 @@ export function CategoriesPage() {
                         : `Cannot delete — ${r.childCount} child category(ies) exist`}
                     />
                   ) : (
-                    <Popconfirm
-                      title="Delete category?"
-                      description="This sub-category will be permanently removed."
-                      onConfirm={() => deleteMutation.mutate(r.categoryId)}
-                      okText="Delete"
-                      cancelText="Cancel"
-                      okButtonProps={{ danger: true }}
-                    >
-                      <AntButton type="text" size="small" danger icon={<DeleteOutlined />} />
-                    </Popconfirm>
+                    <AntButton
+                      type="text"
+                      size="small"
+                      danger
+                      icon={<DeleteOutlined />}
+                      onClick={() =>
+                        Modal.confirm({
+                          title: "Delete category?",
+                          content: "This sub-category will be permanently removed.",
+                          okText: "Delete",
+                          okButtonProps: { danger: true },
+                          cancelText: "Cancel",
+                          onOk: () => deleteMutation.mutate(r.categoryId),
+                        })
+                      }
+                    />
                   )}
                 </Space>
               ),
@@ -520,7 +499,7 @@ export function CategoriesPage() {
       key: "slug",
       width: 180,
       render: (slug: string) => (
-        <code style={{ fontSize: 11, background: "#f5f5f5", padding: "2px 6px", borderRadius: 4 }}>
+        <code className="bg-muted text-foreground" style={{ fontSize: 11, padding: "2px 6px", borderRadius: 4 }}>
           {slug || "-"}
         </code>
       ),
@@ -560,20 +539,6 @@ export function CategoriesPage() {
       sorter: (a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0),
     },
     {
-      title: "Active",
-      key: "isActive",
-      width: 90,
-      render: (_, record) => (
-        <Switch
-          checked={record.isActive}
-          loading={toggleMutation.isPending}
-          onChange={(checked) =>
-            toggleMutation.mutate({ categoryId: record.categoryId, isActive: checked })
-          }
-        />
-      ),
-    },
-    {
       title: "Actions",
       key: "actions",
       align: "right",
@@ -603,16 +568,22 @@ export function CategoriesPage() {
                 : `Cannot delete — ${record.childCount} sub-category(ies) exist. Delete children first.`}
             />
           ) : (
-            <Popconfirm
-              title="Delete category"
-              description="This category will be permanently removed."
-              onConfirm={() => deleteMutation.mutate(record.categoryId)}
-              okText="Delete"
-              cancelText="Cancel"
-              okButtonProps={{ danger: true }}
-            >
-              <AntButton type="text" danger icon={<DeleteOutlined />} title="Delete" />
-            </Popconfirm>
+            <AntButton
+              type="text"
+              danger
+              icon={<DeleteOutlined />}
+              title="Delete"
+              onClick={() =>
+                Modal.confirm({
+                  title: "Delete category",
+                  content: "This category will be permanently removed.",
+                  okText: "Delete",
+                  okButtonProps: { danger: true },
+                  cancelText: "Cancel",
+                  onOk: () => deleteMutation.mutate(record.categoryId),
+                })
+              }
+            />
           )}
         </Space>
       ),
@@ -677,22 +648,6 @@ export function CategoriesPage() {
           </Col>
           <Col flex="170px">
             <AntSelect
-              placeholder="Status"
-              style={{ width: "100%" }}
-              value={statusFilter}
-              onChange={(v) => {
-                setStatusFilter(v ?? "all");
-                setCurrentPage(1);
-              }}
-              options={[
-                { value: "all", label: "All Status" },
-                { value: "active", label: "Active" },
-                { value: "inactive", label: "Inactive" },
-              ]}
-            />
-          </Col>
-          <Col flex="170px">
-            <AntSelect
               placeholder="Level"
               style={{ width: "100%" }}
               value={parentFilter}
@@ -712,7 +667,7 @@ export function CategoriesPage() {
               <AntButton icon={<ReloadOutlined />} onClick={handleReset}>
                 Reset
               </AntButton>
-              <AntButton onClick={() => refetch()}>Refresh</AntButton>
+              <AntButton icon={<ReloadOutlined spin={isFetching} />} onClick={() => refetch()} loading={isFetching}>Refresh</AntButton>
             </Space>
           </Col>
         </Row>
@@ -722,7 +677,6 @@ export function CategoriesPage() {
           dataSource={filteredRoots}
           rowKey="categoryId"
           loading={isLoading}
-          rowClassName={(record) => (!record.isActive ? "opacity-40" : "")}
           expandable={{
             expandedRowRender: (record) => <ExpandedChildren parentId={record.categoryId} />,
             expandedRowKeys: expandedKeys as number[],
@@ -809,7 +763,7 @@ export function CategoriesPage() {
                       style={{ width: "100%" }}
                     />
                   </Col>
-                  <Col xs={12} sm={6}>
+                  <Col xs={24} sm={12}>
                     <Text strong>Type</Text>
                     <div style={{ paddingTop: 6 }}>
                       <Space>
@@ -819,20 +773,6 @@ export function CategoriesPage() {
                         />
                         <Text type={form.isCore ? "success" : "secondary"}>
                           {form.isCore ? "Core" : "Collection"}
-                        </Text>
-                      </Space>
-                    </div>
-                  </Col>
-                  <Col xs={12} sm={6}>
-                    <Text strong>Active</Text>
-                    <div style={{ paddingTop: 6 }}>
-                      <Space>
-                        <Switch
-                          checked={form.isActive}
-                          onChange={(checked) => setForm({ ...form, isActive: checked })}
-                        />
-                        <Text type={form.isActive ? "success" : "secondary"}>
-                          {form.isActive ? "Active" : "Inactive"}
                         </Text>
                       </Space>
                     </div>
@@ -998,7 +938,14 @@ export function CategoriesPage() {
                 >
                   <ImageIcon className="size-12 mx-auto mb-3 text-muted-foreground" />
                   <p className="text-muted-foreground">No image uploaded yet</p>
-                  <Button type="button" variant="link" onClick={() => imageInputRef.current?.click()}>
+                  <Button
+                    type="button"
+                    variant="link"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      imageInputRef.current?.click();
+                    }}
+                  >
                     Click to upload
                   </Button>
                   <p className="text-xs text-muted-foreground mt-1">

@@ -48,12 +48,31 @@ const discountColor = (type: DiscountType) => {
 const fmtDate = (d?: string | null) =>
   d ? new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 
-const isCouponActive = (c: CouponDto): boolean => {
-  if (!c.isActive) return false;
+type CouponStatus = "active" | "inactive" | "scheduled" | "expired";
+
+/**
+ * Resolves the coupon's display status.
+ *
+ * The admin `isActive` flag is the primary signal — if it's off, the coupon is
+ * simply "Inactive" regardless of dates. Only when it's on do we look at the
+ * validity window: a not-yet-started coupon is "Scheduled" and a finished one
+ * is "Expired". `validUntil` is treated as inclusive of the whole final day.
+ */
+const getCouponStatus = (c: CouponDto): CouponStatus => {
+  if (!c.isActive) return "inactive";
   const now = new Date();
-  if (c.validFrom && new Date(c.validFrom) > now) return false;
-  if (c.validUntil && new Date(c.validUntil) < now) return false;
-  return true;
+  if (c.validFrom) {
+    const start = new Date(c.validFrom);
+    if (!Number.isNaN(start.getTime()) && start > now) return "scheduled";
+  }
+  if (c.validUntil) {
+    const end = new Date(c.validUntil);
+    if (!Number.isNaN(end.getTime())) {
+      end.setHours(23, 59, 59, 999);
+      if (end < now) return "expired";
+    }
+  }
+  return "active";
 };
 
 // ── Empty form ────────────────────────────────────────────────────────────────
@@ -328,10 +347,12 @@ export function CouponsPage() {
       (c.description ?? "").toLowerCase().includes(search.toLowerCase()),
   );
 
-  const activeCount  = coupons.filter((c) => isCouponActive(c)).length;
-  const expiredCount = coupons.filter((c) => c.validUntil && new Date(c.validUntil) < new Date()).length;
-
-  const inactiveCount = (data?.totalCount ?? 0) - activeCount - expiredCount;
+  const activeCount   = coupons.filter((c) => getCouponStatus(c) === "active").length;
+  const expiredCount  = coupons.filter((c) => getCouponStatus(c) === "expired").length;
+  const inactiveCount = coupons.filter((c) => {
+    const s = getCouponStatus(c);
+    return s === "inactive" || s === "scheduled";
+  }).length;
 
   return (
     <div className="space-y-6">
@@ -439,8 +460,7 @@ export function CouponsPage() {
                 </TableHeader>
                 <TableBody>
                   {filtered.map((coupon) => {
-                    const active = isCouponActive(coupon);
-                    const expired = coupon.validUntil && new Date(coupon.validUntil) < new Date();
+                    const status = getCouponStatus(coupon);
                     return (
                       <TableRow key={coupon.couponId} className="hover:bg-muted/40 transition-colors">
                         <TableCell>
@@ -473,12 +493,16 @@ export function CouponsPage() {
                           {fmtDate(coupon.validFrom)} → {fmtDate(coupon.validUntil)}
                         </TableCell>
                         <TableCell>
-                          {active ? (
+                          {status === "active" ? (
                             <Badge className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 border font-medium">
                               <span className="size-1.5 rounded-full bg-emerald-500 mr-1.5" />
                               Active
                             </Badge>
-                          ) : expired ? (
+                          ) : status === "scheduled" ? (
+                            <Badge variant="outline" className="text-blue-600 dark:text-blue-400 border-blue-500/20 bg-blue-500/5 font-medium">
+                              Scheduled
+                            </Badge>
+                          ) : status === "expired" ? (
                             <Badge variant="outline" className="text-rose-600 dark:text-rose-400 border-rose-500/20 bg-rose-500/5 font-medium">
                               Expired
                             </Badge>

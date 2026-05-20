@@ -53,7 +53,11 @@ export const fetchCategories = async (): Promise<Category[]> => {
 };
 
 export const fetchAllCategories = async (): Promise<Category[]> => {
-  const res = await api.get<ApiResponse<Category[]>>("/categories?pageNumber=1&pageSize=1000");
+  // Admin list — only active categories. Toggling a category's Active switch
+  // off should remove it from the UI (the next refetch won't include it).
+  const res = await api.get<ApiResponse<Category[]>>(
+    "/categories?pageNumber=1&pageSize=1000",
+  );
   return mapCategoryList(unwrapData(res.data));
 };
 

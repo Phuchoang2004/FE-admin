@@ -3,9 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ExternalLink,
   RefreshCw,
-  BarChart3,
   AlertTriangle,
-  Info,
   XCircle,
   CheckCircle,
   Search,
@@ -21,7 +19,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "../../ui/card";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { Badge } from "../../ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui/tabs";
 import {
   Table,
   TableBody,
@@ -175,11 +172,11 @@ function HealthCheckTab() {
   const [logLimit]                = useState(100);
 
   const {
-    data: health, isLoading: healthLoading, isError: healthError, refetch: refetchHealth, dataUpdatedAt,
+    data: health, isLoading: healthLoading, isFetching: healthFetching, isError: healthError, refetch: refetchHealth, dataUpdatedAt,
   } = useQuery({ queryKey: ["health"], queryFn: fetchHealth, refetchInterval: 30_000, retry: 1 });
 
   const {
-    data: logsData, isLoading: logsLoading, refetch: refetchLogs,
+    data: logsData, isLoading: logsLoading, isFetching: logsFetching, refetch: refetchLogs,
   } = useQuery({
     queryKey: ["logs", logLevel, logLimit],
     queryFn: () => fetchLogs(logLevel, logLimit),
@@ -188,8 +185,10 @@ function HealthCheckTab() {
   });
 
   const {
-    data: queues = [], isLoading: queuesLoading, refetch: refetchQueues,
+    data: queues = [], isLoading: queuesLoading, isFetching: queuesFetching, refetch: refetchQueues,
   } = useQuery({ queryKey: ["rabbit-queues"], queryFn: fetchQueues, refetchInterval: 15_000, retry: 1 });
+
+  const anyFetching = healthFetching || logsFetching || queuesFetching;
 
   const handleRefreshAll = () => {
     refetchHealth();
@@ -239,8 +238,8 @@ function HealthCheckTab() {
             <span className="text-xs text-muted-foreground flex items-center gap-1">
               <Clock className="size-3" /> {lastUpdated}
             </span>
-            <Button onClick={handleRefreshAll} variant="outline" size="sm">
-              <RefreshCw className="size-3.5 mr-1.5" /> Refresh
+            <Button onClick={handleRefreshAll} variant="outline" size="sm" disabled={anyFetching}>
+              <RefreshCw className={`size-3.5 mr-1.5 ${anyFetching ? "animate-spin" : ""}`} /> Refresh
             </Button>
           </div>
         </CardContent>
@@ -527,85 +526,78 @@ function HealthCheckTab() {
   );
 }
 
-// ── Grafana Section ───────────────────────────────────────────────────────────
+// ── Grafana / Loki Section ────────────────────────────────────────────────────
 
-const GRAFANA_BASE = "http://localhost:3000";
-const DASHBOARD_URL = `${GRAFANA_BASE}/d/ecommerce-api-dashboard?orgId=1&refresh=30s&kiosk=tv`;
-
-const quickLinks = [
-  { label: "ECommerce API Dashboard", href: `${GRAFANA_BASE}/d/ecommerce-api-dashboard`, description: "Log rate, errors, HTTP requests" },
-  { label: "Log Explorer", href: `${GRAFANA_BASE}/explore`, description: "Run ad-hoc LogQL queries" },
-  { label: "Grafana Home", href: GRAFANA_BASE, description: "All dashboards & settings" },
-];
+// Grafana runs on host port 3003 (3000 buyer, 3001 admin, 3002 seller).
+const GRAFANA_BASE = "http://localhost:3003";
+const GRAFANA_DASHBOARD_URL = `${GRAFANA_BASE}/d/ecommerce-api-dashboard?orgId=1&refresh=30s&kiosk`;
 
 function GrafanaSection() {
   const [iframeKey, setIframeKey] = useState(0);
   const [iframeError, setIframeError] = useState(false);
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => { setIframeKey((k) => k + 1); setIframeError(false); }}
-        >
-          <RefreshCw className="size-4 mr-2" /> Refresh
-        </Button>
-        <Button asChild size="sm">
-          <a href={GRAFANA_BASE} target="_blank" rel="noopener noreferrer">
-            <ExternalLink className="size-4 mr-2" /> Open Grafana
-          </a>
-        </Button>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {quickLinks.map((link) => (
-          <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer"
-            className="flex items-start gap-3 p-4 rounded-lg border bg-card hover:bg-muted/50 transition-colors group">
-            <BarChart3 className="size-5 mt-0.5 text-primary shrink-0" />
-            <div className="min-w-0">
-              <p className="font-medium text-sm group-hover:text-primary transition-colors truncate">{link.label}</p>
-              <p className="text-xs text-muted-foreground mt-0.5">{link.description}</p>
-            </div>
-            <ExternalLink className="size-3.5 mt-0.5 text-muted-foreground shrink-0 opacity-0 group-hover:opacity-100 transition-opacity ml-auto" />
-          </a>
-        ))}
-      </div>
-
-      <div className="flex items-start gap-3 p-3 rounded-lg border border-blue-200 bg-blue-50 dark:border-blue-900 dark:bg-blue-950/30 text-sm">
-        <Info className="size-4 mt-0.5 text-blue-500 shrink-0" />
-        <p className="text-blue-700 dark:text-blue-300">
-          Grafana credentials: <strong>admin / admin</strong>. Make sure the Docker stack is running with{" "}
-          <code className="font-mono bg-blue-100 dark:bg-blue-900 px-1 rounded">docker compose up</code>.
-        </p>
-      </div>
-
-      <div className="rounded-xl border bg-card overflow-hidden shadow-sm">
-        <div className="flex items-center justify-between px-4 py-3 border-b">
-          <span className="font-medium text-sm">ECommerce API Dashboard</span>
-          <a href={`${GRAFANA_BASE}/d/ecommerce-api-dashboard`} target="_blank" rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors">
-            <ExternalLink className="size-3.5" /> Open in Grafana
-          </a>
+    <Card>
+      <CardHeader className="flex flex-row items-start justify-between gap-3">
+        <div>
+          <CardTitle>Grafana Dashboard</CardTitle>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Loki-backed log analytics &amp; NFR metrics · served from {GRAFANA_BASE}
+          </p>
         </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setIframeKey((k) => k + 1);
+              setIframeError(false);
+            }}
+          >
+            <RefreshCw className="size-4 mr-2" /> Refresh
+          </Button>
+          <Button asChild size="sm">
+            <a href={GRAFANA_BASE} target="_blank" rel="noopener noreferrer">
+              <ExternalLink className="size-4 mr-2" /> Open Grafana
+            </a>
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent>
         {iframeError ? (
-          <div className="flex flex-col items-center justify-center gap-4 py-20 text-center px-8">
+          <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
             <AlertTriangle className="size-8 text-muted-foreground" />
             <div>
               <p className="font-medium">Could not load Grafana</p>
-              <p className="text-sm text-muted-foreground mt-1">Make sure the Docker stack is running and Grafana is available at{" "}
-                <a href={GRAFANA_BASE} target="_blank" rel="noopener noreferrer" className="underline text-primary">{GRAFANA_BASE}</a>
+              <p className="text-sm text-muted-foreground mt-1">
+                Start the observability stack with{" "}
+                <code className="font-mono bg-muted px-1 rounded">docker compose up</code> — Grafana
+                will be available at{" "}
+                <a
+                  href={GRAFANA_BASE}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline text-primary"
+                >
+                  {GRAFANA_BASE}
+                </a>
+                .
               </p>
             </div>
           </div>
         ) : (
-          <iframe key={iframeKey} src={DASHBOARD_URL} title="Grafana – ECommerce API Dashboard"
-            className="w-full border-0" style={{ height: "75vh", minHeight: 600 }}
-            onError={() => setIframeError(true)} allow="fullscreen" />
+          <iframe
+            key={iframeKey}
+            src={GRAFANA_DASHBOARD_URL}
+            title="Grafana – ECommerce API Dashboard"
+            className="w-full rounded-lg border-0"
+            style={{ height: "70vh", minHeight: 560 }}
+            onError={() => setIframeError(true)}
+            allow="fullscreen"
+          />
         )}
-      </div>
-    </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -621,20 +613,8 @@ export function MonitoringPage() {
         </p>
       </div>
 
-      <Tabs defaultValue="health" className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="health">Health Check</TabsTrigger>
-          <TabsTrigger value="grafana">Grafana Dashboard</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="health">
-          <HealthCheckTab />
-        </TabsContent>
-
-        <TabsContent value="grafana">
-          <GrafanaSection />
-        </TabsContent>
-      </Tabs>
+      <HealthCheckTab />
+      <GrafanaSection />
     </div>
   );
 }

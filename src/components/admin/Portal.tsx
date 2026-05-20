@@ -12,6 +12,7 @@ import {
 } from "@ant-design/icons";
 import { DashboardLayout, ProfileLayout } from "../layouts";
 import { ProfilePage } from "../shared/pages/profile/page";
+import { ChangePasswordPage } from "../shared/pages/auth/change-password/page";
 import { DashboardPage } from "./dashboard/page";
 import { UsersPage } from "./users/page";
 import { ProductsPage } from "./products/page";
@@ -81,6 +82,23 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
         <ProfilePage
           onNavigate={handleNavigate}
           onLogout={onLogout}
+        />
+      </ProfileLayout>
+    );
+  }
+
+  // Change password page also uses the profile layout so users can navigate
+  // back to /profile via the same chrome (and stay logged in).
+  if (location.pathname === "/change-password") {
+    return (
+      <ProfileLayout
+        logo={<AdminLogo />}
+        title="Admin Dashboard"
+        onBack={() => navigate("/profile")}
+      >
+        <ChangePasswordPage
+          onBack={() => navigate("/profile")}
+          onSuccess={() => navigate("/profile")}
         />
       </ProfileLayout>
     );
