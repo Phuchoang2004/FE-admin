@@ -309,6 +309,7 @@ export function UsersPage() {
             pageSize: pageSize,
             total: searchText ? filteredUsers.length : totalCount,
             showSizeChanger: true,
+            showQuickJumper: true,
             showTotal: (total) => `Total ${total} users`,
             pageSizeOptions: [10, 20, 50, 100],
           }}

@@ -688,6 +688,7 @@ export function CategoriesPage() {
             pageSize,
             total: filteredRoots.length,
             showSizeChanger: true,
+            showQuickJumper: true,
             showTotal: (total) => `Total ${total} categories`,
             pageSizeOptions: [10, 20, 50, 100],
             onChange: (p, s) => {

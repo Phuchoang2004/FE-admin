@@ -720,6 +720,7 @@ export function ProductsPage() {
             current: currentPage,
             pageSize,
             showSizeChanger: true,
+            showQuickJumper: true,
             pageSizeOptions: [10, 20, 50, 100],
             showTotal: (total) => `Total ${total} products`,
             onChange: (page, size) => {
