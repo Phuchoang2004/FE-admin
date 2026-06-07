@@ -2,6 +2,8 @@ name: Deploy Admin Frontend
 env:
   VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
   VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+  VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}  
+  VITE_AI_API_BASE_URL: ${{ secrets.VITE_AI_API_BASE_URL }}
 on:
   push:
     branches:
