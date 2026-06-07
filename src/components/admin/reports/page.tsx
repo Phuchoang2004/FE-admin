@@ -564,10 +564,6 @@ export function ReportsPage() {
                 <p className="text-xs text-muted-foreground">Active</p>
                 <p className="font-semibold tabular-nums mt-0.5">{products.active.toLocaleString()}</p>
               </div>
-              <div>
-                <p className="text-xs text-red-500">Out of stock</p>
-                <p className="font-semibold tabular-nums mt-0.5 text-red-500">{products.outOfStock}</p>
-              </div>
             </div>
           </CardContent>
         </Card>

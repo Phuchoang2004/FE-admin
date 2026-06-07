@@ -161,9 +161,6 @@ export function DashboardPage() {
           <CardContent>
             <div className="text-2xl font-bold">{products.total.toLocaleString()}</div>
             <p className="text-xs text-muted-foreground mt-1">Active: {products.active.toLocaleString()}</p>
-            {products.outOfStock > 0 && (
-              <p className="text-xs text-red-500 mt-0.5">{products.outOfStock} out of stock</p>
-            )}
           </CardContent>
         </Card>
       </div>
