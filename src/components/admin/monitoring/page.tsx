@@ -117,18 +117,6 @@ const statusText = (s?: string) => {
   return "text-red-700 dark:text-red-400";
 };
 
-const statusAccent = (s?: string) => {
-  if (s === "healthy")  return "bg-emerald-500";
-  if (s === "degraded") return "bg-amber-500";
-  return "bg-rose-500";
-};
-
-const statusDot = (s?: string) => (
-  <span className={`inline-block size-2 rounded-full ${statusAccent(s)} ring-2 ring-offset-1 ring-offset-background ${
-    s === "healthy" ? "ring-emerald-500/30" : s === "degraded" ? "ring-amber-500/30" : "ring-rose-500/30"
-  }`} />
-);
-
 const statusIcon = (s?: string) => {
   const cls = `size-7 ${s === "healthy" ? "text-green-600" : s === "degraded" ? "text-yellow-600" : "text-red-600"}`;
   if (s === "healthy")  return <CheckCircle className={cls} />;
@@ -149,10 +137,10 @@ const serviceLabel = (name: string) => {
   return name.charAt(0).toUpperCase() + name.slice(1);
 };
 
-const serviceIcon = (name: string) => {
-  if (name === "database") return <Database className="size-6" />;
-  if (name === "rabbitmq") return <Wifi className="size-6" />;
-  return <Server className="size-6" />;
+const serviceIcon = (name: string, sizeClass = "size-6") => {
+  if (name === "database") return <Database className={sizeClass} />;
+  if (name === "rabbitmq") return <Wifi className={sizeClass} />;
+  return <Server className={sizeClass} />;
 };
 
 function MonitoringSectionHeader({
@@ -286,34 +274,32 @@ function HealthCheckTab() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {healthLoading && [1, 2, 3].map((i) => (
           <Card key={i}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <div className="h-4 bg-muted rounded w-24 animate-pulse" />
-              <div className="size-4 bg-muted rounded animate-pulse" />
-            </CardHeader>
-            <CardContent>
-              <div className="h-7 bg-muted rounded w-20 animate-pulse mb-2" />
-              <div className="h-3 bg-muted rounded w-32 animate-pulse" />
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="h-4 bg-muted rounded w-20 animate-pulse" />
+                <div className="size-8 bg-muted rounded-full animate-pulse" />
+              </div>
+              <div className="h-6 bg-muted rounded w-16 animate-pulse mb-2" />
+              <div className="h-3 bg-muted rounded w-full animate-pulse" />
             </CardContent>
           </Card>
         ))}
         {!healthLoading && health?.checks.map((check) => (
-          <Card key={check.name} className="overflow-hidden">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 p-6 pb-2">
-              <CardTitle className="text-base font-semibold">{serviceLabel(check.name)}</CardTitle>
-              <span className={`inline-flex size-10 items-center justify-center rounded-full ${serviceIconBg(check.name)}`}>
-                {serviceIcon(check.name)}
-              </span>
-            </CardHeader>
-            <CardContent className="p-6 pt-2 text-center">
-              <div className="flex items-baseline justify-center gap-3">
-                <span className={`text-3xl font-semibold capitalize ${statusText(check.status)}`}>
-                  {check.status}
+          <Card key={check.name}>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <CardTitle className="text-sm font-semibold">{serviceLabel(check.name)}</CardTitle>
+                <span className={`inline-flex size-8 shrink-0 items-center justify-center rounded-full ${serviceIconBg(check.name)}`}>
+                  {serviceIcon(check.name, "size-4")}
                 </span>
-                <span className="text-sm text-muted-foreground tabular-nums">
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <AdminStatusBadge status={check.status} />
+                <span className="text-xs text-muted-foreground tabular-nums shrink-0">
                   {check.durationMs.toFixed(1)} ms
                 </span>
               </div>
-              <p className="text-sm text-muted-foreground mt-2">{check.description}</p>
+              <p className="text-xs text-muted-foreground mt-2">{check.description}</p>
               {check.error && (
                 <p className="text-xs text-rose-600 dark:text-rose-400 mt-1 truncate" title={check.error}>
                   {check.error}
@@ -358,8 +344,8 @@ function HealthCheckTab() {
           }
         />
         <CardContent className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-lg border bg-muted/50 p-6 text-center">
+          <div className="flex flex-row gap-4">
+            <div className="flex-1 min-w-0 rounded-lg border bg-muted/50 p-6 text-center">
               <div className="flex items-center justify-center gap-3 text-sm text-muted-foreground font-semibold">
                 <span className="inline-flex size-10 items-center justify-center rounded-full bg-blue-500/10">
                   <Activity className="size-5 text-blue-600" />
@@ -370,7 +356,7 @@ function HealthCheckTab() {
                 {queuesLoading ? "…" : totalMessages.toLocaleString()}
               </p>
             </div>
-            <div className="rounded-lg border bg-muted/50 p-6 text-center">
+            <div className="flex-1 min-w-0 rounded-lg border bg-muted/50 p-6 text-center">
               <div className="flex items-center justify-center gap-3 text-sm text-muted-foreground font-semibold">
                 <span className="inline-flex size-10 items-center justify-center rounded-full bg-green-500/10">
                   <CheckCircle className="size-5 text-green-600" />
@@ -381,7 +367,7 @@ function HealthCheckTab() {
                 {queuesLoading ? "…" : totalConsumers}
               </p>
             </div>
-            <div className="rounded-lg border bg-muted/50 p-6 text-center">
+            <div className="flex-1 min-w-0 rounded-lg border bg-muted/50 p-6 text-center">
               <div className="flex items-center justify-center gap-3 text-sm text-muted-foreground font-semibold">
                 <span className="inline-flex size-10 items-center justify-center rounded-full bg-purple-500/10">
                   <Wifi className="size-5 text-purple-600" />
@@ -426,10 +412,7 @@ function HealthCheckTab() {
                         <TableCell className="text-center tabular-nums text-base p-4">{(q.messages ?? 0).toLocaleString()}</TableCell>
                         <TableCell className="text-center tabular-nums text-base p-4">{q.consumers ?? 0}</TableCell>
                         <TableCell className="text-center p-4">
-                          <span className="inline-flex items-center justify-center gap-2 text-base font-semibold">
-                            {statusDot(st === "idle" ? "healthy" : st)}
-                            <span className="capitalize">{st}</span>
-                          </span>
+                          <AdminStatusBadge status={st} />
                         </TableCell>
                         <TableCell className="text-right">
                           <a

@@ -96,6 +96,7 @@ const STATUS_ENTRIES: Record<string, StatusEntry> = {
   healthy: { label: "Healthy", tone: "success" },
   unhealthy: { label: "Unhealthy", tone: "error" },
   degraded: { label: "Degraded", tone: "warning" },
+  idle: { label: "Idle", tone: "neutral" },
   buyer: { label: "Buyer", tone: "info" },
   seller: { label: "Seller", tone: "success" },
   admin: { label: "Admin", tone: "purple" },
