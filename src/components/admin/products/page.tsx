@@ -31,9 +31,11 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { ImageWithFallback } from "../../shared/components/image-with-fallback";
+import { AdminStatusTag } from "../../shared/components/admin-status";
 import { toast } from "sonner";
 import {
   deleteProductSku,
+  fetchAdminProductSkusByProductId,
   fetchProductById,
   fetchProductSkusByProductId,
   fetchProducts,
@@ -49,34 +51,36 @@ const fmtVND = (n: number) =>
 
 const { Title, Text } = Typography;
 
-type ProductStatus = "active" | "inactive" | "draft" | "archived";
+type ProductStatus = "active" | "inactive";
 type ProductStatusFilter = ProductStatus | "all";
 type ProductWithStatus = Product & { resolvedStatus: ProductStatus };
 type StatusMutationInput = { productId: number; status: "active" | "inactive"; cascadeToVariants?: boolean };
 type StatusMutationResult = { updatedProductIds: number[]; cascadeCount: number };
 
-const STATUS_OPTIONS: Array<{ value: ProductStatusFilter; label: string; color: string }> = [
-  { value: "all", label: "All Statuses", color: "default" },
-  { value: "inactive", label: "Needs Review", color: "orange" },
-  { value: "active", label: "Approved", color: "green" },
-  { value: "draft", label: "Draft", color: "gold" },
-  { value: "archived", label: "Archived", color: "default" },
+const isModerationStatus = (status?: string): status is ProductStatus => {
+  const normalized = (status ?? "").toLowerCase();
+  return normalized === "active" || normalized === "inactive";
+};
+
+const normalizeStatus = (status?: string): ProductStatus => {
+  const normalized = (status ?? "inactive").toLowerCase();
+  return normalized === "active" ? "active" : "inactive";
+};
+
+const MODERATION_STATUS_LABELS: Record<ProductStatus, string> = {
+  inactive: "Needs Review",
+  active: "Approved",
+};
+
+const STATUS_FILTER_OPTIONS: Array<{ value: ProductStatusFilter; label: string }> = [
+  { value: "all", label: "All Statuses" },
+  { value: "inactive", label: "Needs Review" },
+  { value: "active", label: "Approved" },
 ];
 
-const RESERVED_ATTR_KEYS = new Set([
-  "sellerSku",
-  "SellerSku",
-  "sellerSKU",
-  "SELLER_SKU",
-  "parentProductId",
-  "ParentProductId",
-]);
-
-const getStatusTag = (status: string | undefined) => {
-  const normalized = (status ?? "inactive").toLowerCase();
-  const found = STATUS_OPTIONS.find((option) => option.value === normalized);
-  return <Tag color={found?.color ?? "default"}>{found?.label ?? normalized}</Tag>;
-};
+const getStatusTag = (status: string | undefined) => (
+  <AdminStatusTag status={normalizeStatus(status)} label={MODERATION_STATUS_LABELS[normalizeStatus(status)]} />
+);
 
 const parseVariantAttributes = (raw?: string): Record<string, unknown> => {
   if (!raw) return {};
@@ -87,6 +91,15 @@ const parseVariantAttributes = (raw?: string): Record<string, unknown> => {
     return {};
   }
 };
+
+const RESERVED_ATTR_KEYS = new Set([
+  "sellerSku",
+  "SellerSku",
+  "sellerSKU",
+  "SELLER_SKU",
+  "parentProductId",
+  "ParentProductId",
+]);
 
 const formatVariantLabel = (sku: ProductSku): string => {
   const attrs = parseVariantAttributes(sku.variantAttributes);
@@ -143,36 +156,19 @@ export function ProductsPage() {
   const { data, isLoading, isFetching, refetch } = useQuery<ProductWithStatus[]>({
     queryKey: ["admin-products-moderation"],
     queryFn: async () => {
-      const statuses: ProductStatus[] = ["active", "inactive", "draft", "archived"];
-      const lists = await Promise.all(
-        statuses.map(async (status) => {
-          const products = await fetchProducts({
-            pageNumber: 1,
-            pageSize: 500,
-            status,
-            includeSuspended: true,
-          });
-          return products.map((product) => ({
-            ...product,
-            // Trust the product's own status from the response, not the
-            // bucket it was fetched from. A product can show up in multiple
-            // buckets when `includeSuspended` is true; using the per-row
-            // status keeps the table and the detail modal consistent.
-            resolvedStatus: (product.status as ProductStatus) ?? status,
-          }));
-        }),
-      );
+      const products = await fetchProducts({
+        pageNumber: 1,
+        pageSize: 1000,
+        includeSuspended: true,
+      });
 
-      const merged = new Map<number, ProductWithStatus>();
-      for (const list of lists) {
-        for (const item of list) {
-          if (!merged.has(item.id)) {
-            merged.set(item.id, item);
-          }
-        }
-      }
+      const result = products
+        .filter((product) => isModerationStatus(product.status))
+        .map((product) => ({
+          ...product,
+          resolvedStatus: normalizeStatus(product.status),
+        }));
 
-      const result = Array.from(merged.values());
       const missingImage = result.filter((product) => !product.imageUrl && !product.thumbnailUrl);
       if (missingImage.length > 0) {
         await Promise.all(
@@ -203,7 +199,11 @@ export function ProductsPage() {
     enabled: !!selectedProductId,
   });
 
-  const selectedProductSkus = selectedProduct?.skus ?? [];
+  const { data: selectedProductSkus = [], isLoading: isLoadingModalSkus } = useQuery({
+    queryKey: ["admin-product-skus", selectedProductId],
+    queryFn: () => fetchAdminProductSkusByProductId(selectedProductId as number),
+    enabled: !!selectedProductId,
+  });
 
   const findVariantChildrenOfProduct = async (parentProductId: number, candidates: ProductWithStatus[]) => {
     const checks = await Promise.all(
@@ -261,8 +261,8 @@ export function ProductsPage() {
         variables.status === "active"
           ? "Product approved and visible on buyer page."
           : result.cascadeCount > 0
-          ? `Product denied and ${result.cascadeCount} variant(s) were auto-disabled.`
-          : "Product denied and hidden from buyer page.";
+          ? `Product denied and ${result.cascadeCount} variant(s) were auto-disabled. It remains listed here under Needs Review.`
+          : "Product denied and hidden from buyer page. It remains listed here under Needs Review.";
       toast.success(message);
       queryClient.setQueryData<ProductWithStatus[]>(["admin-products-moderation"], (oldData) => {
         if (!oldData) return oldData;
@@ -318,7 +318,7 @@ export function ProductsPage() {
   const products = data ?? [];
 
   const getEffectiveStatus = (product: ProductWithStatus): ProductStatus => {
-    return product.resolvedStatus;
+    return normalizeStatus(product.resolvedStatus ?? product.status);
   };
 
   const filteredProducts = useMemo(() => {
@@ -378,7 +378,7 @@ export function ProductsPage() {
       isError,
     } = useQuery({
       queryKey: ["admin-product-skus", productId],
-      queryFn: () => fetchProductSkusByProductId(productId),
+      queryFn: () => fetchAdminProductSkusByProductId(productId),
       enabled: expandedKeys.includes(productId),
     });
 
@@ -482,7 +482,7 @@ export function ProductsPage() {
               key: "isActive",
               width: 100,
               render: (active: boolean) =>
-                active ? <Tag color="green">Active</Tag> : <Tag color="red">Inactive</Tag>,
+                active ? <AdminStatusTag status="active" label="Active" /> : <AdminStatusTag status="inactive" label="Inactive" />,
             },
             {
               title: "",
@@ -599,7 +599,10 @@ export function ProductsPage() {
       title: "Status",
       key: "status",
       width: 120,
-      render: (_, record) => getStatusTag(getEffectiveStatus(record)),
+      render: (_, record) => {
+        if (record.isSuspended) return <AdminStatusTag status="suspended" />;
+        return getStatusTag(getEffectiveStatus(record));
+      },
     },
     {
       title: "Actions",
@@ -617,17 +620,17 @@ export function ProductsPage() {
               icon={<CheckCircleOutlined style={{ color: "#52c41a" }} />}
               onClick={() => handleApprove(record.id)}
               loading={updateStatusMutation.isPending}
-              disabled={record.resolvedStatus === "active"}
+              disabled={getEffectiveStatus(record) === "active" || record.isSuspended}
             />
           </Tooltip>
-          <Tooltip title="Deny: hide from buyer page">
+          <Tooltip title="Deny: hide from buyer page (product stays in admin list)">
             <Button
               type="text"
               danger
               icon={<CloseCircleOutlined />}
               onClick={() => handleDeny(record.id)}
               loading={updateStatusMutation.isPending}
-              disabled={record.resolvedStatus === "inactive"}
+              disabled={getEffectiveStatus(record) === "inactive" || record.isSuspended}
             />
           </Tooltip>
         </Space>
@@ -635,31 +638,104 @@ export function ProductsPage() {
     },
   ];
 
-  // Small summary counts for the header
+  // Summary counts for moderation (active / inactive only)
   const counts = useMemo(() => {
-    const c = { active: 0, inactive: 0, draft: 0, archived: 0 };
-    for (const p of products) c[p.resolvedStatus] += 1;
-    return c;
+    let active = 0;
+    let inactive = 0;
+    let suspended = 0;
+    for (const p of products) {
+      const status = getEffectiveStatus(p);
+      if (status === "active") active += 1;
+      else inactive += 1;
+      if (p.isSuspended) suspended += 1;
+    }
+    return { active, inactive, total: products.length, suspended };
   }, [products]);
+
+  const summaryCards: Array<{
+    key: ProductStatusFilter | "suspended";
+    label: string;
+    value: number;
+    color: string;
+    filterValue?: ProductStatusFilter;
+  }> = [
+    {
+      key: "all",
+      label: "All in moderation",
+      value: counts.total,
+      color: token.colorText,
+      filterValue: "all",
+    },
+    {
+      key: "inactive",
+      label: "Needs review",
+      value: counts.inactive,
+      color: token.colorWarning,
+      filterValue: "inactive",
+    },
+    {
+      key: "active",
+      label: "Approved",
+      value: counts.active,
+      color: token.colorSuccess,
+      filterValue: "active",
+    },
+  ];
+
+  if (counts.suspended > 0) {
+    summaryCards.push({
+      key: "suspended",
+      label: "Suspended",
+      value: counts.suspended,
+      color: token.colorError,
+    });
+  }
 
   return (
     <div style={{ padding: 24 }}>
-      <Row justify="space-between" align="middle" style={{ marginBottom: 20 }}>
-        <Col>
-          <Title level={3} style={{ margin: 0 }}>
-            Product Moderation
-          </Title>
-          <Text type="secondary">Approve, deny, and drill into product SKUs across the marketplace</Text>
-        </Col>
-        <Col>
-          <Space size={6}>
-            <Tag color="orange">{counts.inactive} needs review</Tag>
-            <Tag color="green">{counts.active} approved</Tag>
-            <Tag color="gold">{counts.draft} draft</Tag>
-            <Tag>{counts.archived} archived</Tag>
-          </Space>
-        </Col>
-      </Row>
+      <div style={{ marginBottom: 20 }}>
+        <Title level={3} style={{ margin: 0 }}>
+          Product Moderation
+        </Title>
+        <Text type="secondary">Approve, deny, and drill into product SKUs across the marketplace</Text>
+        <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+          {summaryCards.map((card) => {
+            const isSelected = card.filterValue ? statusFilter === card.filterValue : false;
+            return (
+              <Col key={card.key} flex="1" style={{ minWidth: 0 }}>
+                <Card
+                  size="small"
+                  hoverable={!!card.filterValue}
+                  onClick={
+                    card.filterValue
+                      ? () => {
+                          setStatusFilter(card.filterValue as ProductStatusFilter);
+                          setCurrentPage(1);
+                        }
+                      : undefined
+                  }
+                  styles={{
+                    body: { padding: "16px 20px" },
+                  }}
+                  style={{
+                    cursor: card.filterValue ? "pointer" : "default",
+                    borderColor: isSelected ? card.color : token.colorBorder,
+                    borderWidth: isSelected ? 2 : 1,
+                    height: "100%",
+                  }}
+                >
+                  <div style={{ fontSize: 28, fontWeight: 700, color: card.color, lineHeight: 1.1 }}>
+                    {card.value.toLocaleString()}
+                  </div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: token.colorTextSecondary, marginTop: 6 }}>
+                    {card.label}
+                  </div>
+                </Card>
+              </Col>
+            );
+          })}
+        </Row>
+      </div>
 
       <Card styles={{ body: { padding: 16 } }}>
         <Row gutter={[12, 12]} style={{ marginBottom: 12 }}>
@@ -695,7 +771,7 @@ export function ProductsPage() {
                 setStatusFilter(value as ProductStatusFilter);
                 setCurrentPage(1);
               }}
-              options={STATUS_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
+              options={STATUS_FILTER_OPTIONS}
             />
           </Col>
           <Col flex="none">
@@ -745,7 +821,7 @@ export function ProductsPage() {
                 danger
                 icon={<CloseCircleOutlined />}
                 loading={updateStatusMutation.isPending}
-                disabled={selectedProduct.status === "inactive"}
+                disabled={normalizeStatus(selectedProduct.status) === "inactive" || selectedProduct.isSuspended}
               >
                 Deny
               </Button>
@@ -754,7 +830,7 @@ export function ProductsPage() {
                 onClick={() => handleApprove(selectedProduct.id)}
                 icon={<CheckCircleOutlined />}
                 loading={updateStatusMutation.isPending}
-                disabled={selectedProduct.status === "active"}
+                disabled={normalizeStatus(selectedProduct.status) === "active" || selectedProduct.isSuspended}
               >
                 Approve
               </Button>
@@ -838,9 +914,15 @@ export function ProductsPage() {
                   </Text>
                   <Text>
                     <strong>Status:</strong>{" "}
-                    {getStatusTag(
-                      products.find((p) => p.id === selectedProduct.id)?.resolvedStatus ??
-                        selectedProduct.status,
+                    {selectedProduct.isSuspended ? (
+                      <AdminStatusTag status="suspended" />
+                    ) : (
+                      getStatusTag(
+                        normalizeStatus(
+                          products.find((p) => p.id === selectedProduct.id)?.resolvedStatus ??
+                            selectedProduct.status,
+                        ),
+                      )
                     )}
                   </Text>
                 </Space>
@@ -859,7 +941,11 @@ export function ProductsPage() {
                 <BranchesOutlined style={{ color: "#1677ff" }} />
                 <Text strong>All SKUs ({selectedProductSkus.length})</Text>
               </Space>
-              {selectedProductSkus.length === 0 ? (
+              {isLoadingModalSkus ? (
+                <div style={{ display: "flex", justifyContent: "center", padding: 16 }}>
+                  <Spin size="small" />
+                </div>
+              ) : selectedProductSkus.length === 0 ? (
                 <Empty description="No SKUs" />
               ) : (
                 <Table<ProductSku>
@@ -910,7 +996,7 @@ export function ProductsPage() {
                       key: "isActive",
                       width: 90,
                       render: (active: boolean) =>
-                        active ? <Tag color="green">Active</Tag> : <Tag color="red">Inactive</Tag>,
+                        active ? <AdminStatusTag status="active" label="Active" /> : <AdminStatusTag status="inactive" label="Inactive" />,
                     },
                     {
                       title: "",

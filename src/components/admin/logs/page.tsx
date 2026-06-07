@@ -15,7 +15,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "../../ui/card";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
-import { Badge } from "../../ui/badge";
+import { AdminStatusBadge } from "../../shared/components/admin-status";
 import {
   Table,
   TableBody,
@@ -210,19 +210,13 @@ export function LogsPage() {
                       filtered.map((log) => {
                         const tier = toDisplayLevel(log.level);
                         const m = LEVEL_META[tier];
-                        const Icon = m.icon;
                         return (
                           <TableRow key={log.id}>
                             <TableCell className="font-mono text-xs text-muted-foreground whitespace-nowrap">
                               {new Date(log.timestamp).toLocaleString()}
                             </TableCell>
                             <TableCell>
-                              <Badge className={m.color}>
-                                <span className="flex items-center gap-1">
-                                  <Icon className="size-3.5" />
-                                  {m.label}
-                                </span>
-                              </Badge>
+                              <AdminStatusBadge status={tier} label={m.label} />
                             </TableCell>
                             <TableCell className="text-xs text-muted-foreground truncate max-w-[200px]" title={log.sourceContext ?? ""}>
                               {log.sourceContext

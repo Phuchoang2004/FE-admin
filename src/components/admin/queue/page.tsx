@@ -2,6 +2,7 @@ import { Activity, AlertTriangle, CheckCircle, RefreshCw, Trash2 } from "lucide-
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../ui/card";
 import { Button } from "../../ui/button";
 import { Badge } from "../../ui/badge";
+import { AdminStatusBadge } from "../../shared/components/admin-status";
 import {
   Table,
   TableBody,
@@ -171,16 +172,7 @@ export function QueuePage() {
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    <Badge
-                      variant={queue.status === "healthy" ? "default" : "destructive"}
-                      className={
-                        queue.status === "healthy"
-                          ? "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300"
-                          : ""
-                      }
-                    >
-                      {queue.status}
-                    </Badge>
+                    <AdminStatusBadge status={queue.status} />
                   </TableCell>
                   <TableCell className="text-right">
                     <Button variant="ghost" size="sm">

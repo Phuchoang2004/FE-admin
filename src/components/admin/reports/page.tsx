@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   TrendingUp, TrendingDown, DollarSign, Users,
@@ -7,7 +7,6 @@ import {
 import { isMockEnabled, setMockEnabled, buildMockAdminDashboard } from "../../../lib/mock-data";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../../ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../ui/select";
-import { Badge } from "../../ui/badge";
 import {
   BarChart, Bar, AreaChart, Area,
   PieChart, Pie, Cell,
@@ -16,6 +15,11 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui/tabs";
 import { getAdminDashboard } from "../../../lib/api/statistics";
 import { getAllOrders } from "../../../lib/api/orders";
+import { AdminStatusBadge } from "../../shared/components/admin-status";
+import { Pagination, paginateData } from "../../ui/pagination";
+
+const TOP_LIST_PAGE_SIZE = 5;
+const RECENT_ORDERS_PAGE_SIZE = 10;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -44,6 +48,16 @@ export function ReportsPage() {
   const [trendDaysKey, setTrendDaysKey] = useState("30d");
   const trendDays = TREND_DAYS[trendDaysKey] ?? 30;
   const [useMock, setUseMock] = useState<boolean>(() => isMockEnabled());
+  const [recentOrdersPage, setRecentOrdersPage] = useState(1);
+  const [recentOrdersPageSize, setRecentOrdersPageSize] = useState(RECENT_ORDERS_PAGE_SIZE);
+  const [topProductsPage, setTopProductsPage] = useState(1);
+  const [topSellersPage, setTopSellersPage] = useState(1);
+
+  useEffect(() => {
+    setRecentOrdersPage(1);
+    setTopProductsPage(1);
+    setTopSellersPage(1);
+  }, [trendDaysKey, useMock]);
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["admin-dashboard", trendDays, useMock],
@@ -55,8 +69,8 @@ export function ReportsPage() {
   });
 
   const { data: ordersData } = useQuery({
-    queryKey: ["admin-orders-report"],
-    queryFn: () => getAllOrders(1, 100),
+    queryKey: ["admin-orders-report", recentOrdersPage, recentOrdersPageSize],
+    queryFn: () => getAllOrders(recentOrdersPage, recentOrdersPageSize),
     staleTime: 2 * 60 * 1000,
   });
 
@@ -102,7 +116,21 @@ export function ReportsPage() {
     }));
 
   // Recent orders from the orders API
-  const recentOrders = ordersData?.items?.slice(0, 10) ?? [];
+  const recentOrders = ordersData?.items ?? [];
+  const recentOrdersTotal = ordersData?.totalCount ?? 0;
+
+  const safeTopProductsPage = Math.min(
+    topProductsPage,
+    Math.max(1, Math.ceil(topProducts.length / TOP_LIST_PAGE_SIZE) || 1),
+  );
+  const safeTopSellersPage = Math.min(
+    topSellersPage,
+    Math.max(1, Math.ceil(topSellers.length / TOP_LIST_PAGE_SIZE) || 1),
+  );
+  const pagedTopProducts = paginateData(topProducts, safeTopProductsPage, TOP_LIST_PAGE_SIZE);
+  const pagedTopSellers = paginateData(topSellers, safeTopSellersPage, TOP_LIST_PAGE_SIZE);
+  const topProductsRankOffset = (safeTopProductsPage - 1) * TOP_LIST_PAGE_SIZE;
+  const topSellersRankOffset = (safeTopSellersPage - 1) * TOP_LIST_PAGE_SIZE;
 
   const GrowthBadge = ({ pct }: { pct: number | null }) => {
     if (pct === null) return <span className="text-xs text-muted-foreground">No prior data</span>;
@@ -358,14 +386,15 @@ export function ReportsPage() {
           <Card>
             <CardHeader>
               <CardTitle>Recent Orders</CardTitle>
-              <CardDescription>Last 10 orders across the platform</CardDescription>
+              <CardDescription>Latest orders across the platform</CardDescription>
             </CardHeader>
             <CardContent>
-              {recentOrders.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-8 text-center">No orders found.</p>
+              {recentOrdersTotal === 0 ? (
+                <p className="text-sm text-muted-foreground p-8 text-center">No orders found.</p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
+                <>
+                  <div className="overflow-x-auto rounded-md border">
+                    <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b text-muted-foreground text-left">
                         <th className="py-2 pr-4 font-medium">Order #</th>
@@ -376,22 +405,13 @@ export function ReportsPage() {
                     </thead>
                     <tbody>
                       {recentOrders.map((order: any) => {
-                        const statusColor: Record<string, string> = {
-                          delivered: "bg-green-500/10 text-green-700 dark:text-green-400",
-                          shipped: "bg-purple-500/10 text-purple-700 dark:text-purple-400",
-                          processing: "bg-blue-500/10 text-blue-700 dark:text-blue-400",
-                          confirmed: "bg-orange-500/10 text-orange-700 dark:text-orange-400",
-                          created: "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400",
-                          cancelled: "bg-red-500/10 text-red-700 dark:text-red-400",
-                          failed: "bg-gray-500/10 text-gray-700 dark:text-gray-400",
-                        };
                         const status: string = (order.status ?? "").toLowerCase();
                         return (
                           <tr key={order.orderId} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
                             <td className="py-2.5 pr-4 font-mono text-xs">{order.orderNumber}</td>
                             <td className="py-2.5 pr-4 font-semibold">{fmtCurrency(order.totalAmount ?? 0)}</td>
                             <td className="py-2.5 pr-4">
-                              <Badge className={`${statusColor[status] ?? ""} capitalize`}>{status}</Badge>
+                              <AdminStatusBadge status={status} />
                             </td>
                             <td className="py-2.5 text-muted-foreground">
                               {order.createdAt ? new Date(order.createdAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—"}
@@ -401,7 +421,19 @@ export function ReportsPage() {
                       })}
                     </tbody>
                   </table>
-                </div>
+                  </div>
+                  <Pagination
+                    current={recentOrdersPage}
+                    pageSize={recentOrdersPageSize}
+                    total={recentOrdersTotal}
+                    onChange={(page, size) => {
+                      setRecentOrdersPage(page);
+                      setRecentOrdersPageSize(size);
+                    }}
+                    pageSizeOptions={[10, 20, 50]}
+                    className="border-t"
+                  />
+                </>
               )}
             </CardContent>
           </Card>
@@ -417,14 +449,15 @@ export function ReportsPage() {
           </CardHeader>
           <CardContent>
             {topProducts.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-8 text-center">No sales data yet.</p>
+              <p className="text-sm text-muted-foreground p-8 text-center">No sales data yet.</p>
             ) : (
-              <div className="space-y-3">
-                {topProducts.map((product, i) => (
-                  <div key={product.productId} className="flex items-center gap-3">
-                    <div className="size-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                      <span className="text-sm font-semibold">{i + 1}</span>
-                    </div>
+              <>
+                <div className="space-y-3">
+                  {pagedTopProducts.map((product, i) => (
+                    <div key={product.productId} className="flex items-center gap-3">
+                      <div className="size-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                        <span className="text-sm font-semibold">{topProductsRankOffset + i + 1}</span>
+                      </div>
                     {product.thumbnailUrl && (
                       <img src={product.thumbnailUrl} alt={product.productName} className="size-8 rounded object-cover shrink-0" />
                     )}
@@ -435,7 +468,18 @@ export function ReportsPage() {
                     <span className="font-semibold text-sm text-primary shrink-0">{fmtCurrency(product.revenue)}</span>
                   </div>
                 ))}
-              </div>
+                </div>
+                {topProducts.length > TOP_LIST_PAGE_SIZE && (
+                  <Pagination
+                    current={safeTopProductsPage}
+                    pageSize={TOP_LIST_PAGE_SIZE}
+                    total={topProducts.length}
+                    onChange={(page) => setTopProductsPage(page)}
+                    showSizeChanger={false}
+                    className="border-t"
+                  />
+                )}
+              </>
             )}
           </CardContent>
         </Card>
@@ -447,14 +491,15 @@ export function ReportsPage() {
           </CardHeader>
           <CardContent>
             {topSellers.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-8 text-center">No seller data yet.</p>
+              <p className="text-sm text-muted-foreground p-8 text-center">No seller data yet.</p>
             ) : (
-              <div className="space-y-3">
-                {topSellers.map((seller, i) => (
-                  <div key={seller.sellerId} className="flex items-center gap-3">
-                    <div className="size-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                      <span className="text-sm font-semibold">{i + 1}</span>
-                    </div>
+              <>
+                <div className="space-y-3">
+                  {pagedTopSellers.map((seller, i) => (
+                    <div key={seller.sellerId} className="flex items-center gap-3">
+                      <div className="size-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                        <span className="text-sm font-semibold">{topSellersRankOffset + i + 1}</span>
+                      </div>
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-sm truncate">{seller.sellerName}</p>
                       <p className="text-xs text-muted-foreground">
@@ -464,46 +509,95 @@ export function ReportsPage() {
                     <span className="font-semibold text-sm text-primary shrink-0">{fmtCurrency(seller.totalRevenue)}</span>
                   </div>
                 ))}
-              </div>
+                </div>
+                {topSellers.length > TOP_LIST_PAGE_SIZE && (
+                  <Pagination
+                    current={safeTopSellersPage}
+                    pageSize={TOP_LIST_PAGE_SIZE}
+                    total={topSellers.length}
+                    onChange={(page) => setTopSellersPage(page)}
+                    showSizeChanger={false}
+                    className="border-t"
+                  />
+                )}
+              </>
             )}
           </CardContent>
         </Card>
       </div>
 
       {/* ── Users & Products summary ──────────────────────────────────────── */}
-      <div className="grid sm:grid-cols-3 gap-4">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <Card>
-          <CardContent className="p-5">
-            <p className="text-sm text-muted-foreground">Total Users</p>
-            <p className="text-2xl font-bold mt-1">{users.totalUsers.toLocaleString()}</p>
-            <div className="mt-2 space-y-1 text-xs text-muted-foreground">
-              <div className="flex justify-between"><span>Buyers</span><span>{users.totalBuyers.toLocaleString()}</span></div>
-              <div className="flex justify-between"><span>Sellers</span><span>{users.totalSellers.toLocaleString()}</span></div>
-              <div className="flex justify-between text-green-600 dark:text-green-400"><span>New this period</span><span>+{users.newUsersThisPeriod}</span></div>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Total Users</CardTitle>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <p className="text-3xl font-bold tabular-nums">{users.totalUsers.toLocaleString()}</p>
+            <div className="mt-4 grid grid-cols-2 gap-3 rounded-lg border bg-muted/30 p-3 text-sm">
+              <div>
+                <p className="text-xs text-muted-foreground">Buyers</p>
+                <p className="font-semibold tabular-nums mt-0.5">{users.totalBuyers.toLocaleString()}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Sellers</p>
+                <p className="font-semibold tabular-nums mt-0.5">{users.totalSellers.toLocaleString()}</p>
+              </div>
+              <div className="col-span-2 pt-1 border-t border-border/60">
+                <p className="text-xs text-green-600 dark:text-green-400">New this period</p>
+                <p className="font-semibold tabular-nums mt-0.5 text-green-600 dark:text-green-400">
+                  +{users.newUsersThisPeriod}
+                </p>
+              </div>
             </div>
           </CardContent>
         </Card>
+
         <Card>
-          <CardContent className="p-5">
-            <p className="text-sm text-muted-foreground">Products</p>
-            <p className="text-2xl font-bold mt-1">{products.total.toLocaleString()}</p>
-            <div className="mt-2 space-y-1 text-xs text-muted-foreground">
-              <div className="flex justify-between"><span>Active</span><span>{products.active.toLocaleString()}</span></div>
-              <div className="flex justify-between text-red-500"><span>Out of stock</span><span>{products.outOfStock}</span></div>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Products</CardTitle>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <p className="text-3xl font-bold tabular-nums">{products.total.toLocaleString()}</p>
+            <div className="mt-4 grid grid-cols-2 gap-3 rounded-lg border bg-muted/30 p-3 text-sm">
+              <div>
+                <p className="text-xs text-muted-foreground">Active</p>
+                <p className="font-semibold tabular-nums mt-0.5">{products.active.toLocaleString()}</p>
+              </div>
+              <div>
+                <p className="text-xs text-red-500">Out of stock</p>
+                <p className="font-semibold tabular-nums mt-0.5 text-red-500">{products.outOfStock}</p>
+              </div>
             </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-5">
-            <p className="text-sm text-muted-foreground">Revenue vs Prev. Period</p>
-            <p className="text-2xl font-bold mt-1">{fmtCurrency(revenue.total)}</p>
-            <div className="mt-2 space-y-1 text-xs text-muted-foreground">
-              <div className="flex justify-between"><span>Previous</span><span>{fmtCurrency(revenue.previousPeriod)}</span></div>
-              <div className="flex justify-between">
-                <span>Change</span>
-                <span className={revenue.growthPercent === null ? "" : revenue.growthPercent >= 0 ? "text-green-600" : "text-red-500"}>
-                  {revenue.growthPercent === null ? "—" : `${revenue.growthPercent >= 0 ? "+" : ""}${revenue.growthPercent.toFixed(1)}%`}
-                </span>
+
+        <Card className="sm:col-span-2 lg:col-span-1">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Revenue vs Prev. Period</CardTitle>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <p className="text-3xl font-bold tabular-nums">{fmtCurrency(revenue.total)}</p>
+            <div className="mt-4 grid grid-cols-2 gap-3 rounded-lg border bg-muted/30 p-3 text-sm">
+              <div>
+                <p className="text-xs text-muted-foreground">Previous</p>
+                <p className="font-semibold tabular-nums mt-0.5">{fmtCurrency(revenue.previousPeriod)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Change</p>
+                <p
+                  className={`font-semibold tabular-nums mt-0.5 ${
+                    revenue.growthPercent === null
+                      ? "text-muted-foreground"
+                      : revenue.growthPercent >= 0
+                      ? "text-green-600 dark:text-green-400"
+                      : "text-red-500"
+                  }`}
+                >
+                  {revenue.growthPercent === null
+                    ? "—"
+                    : `${revenue.growthPercent >= 0 ? "+" : ""}${revenue.growthPercent.toFixed(1)}%`}
+                </p>
               </div>
             </div>
           </CardContent>

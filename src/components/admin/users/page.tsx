@@ -25,15 +25,16 @@ import {
 } from "@ant-design/icons";
 import { toast } from "sonner";
 import { deleteUser, fetchUsers, saveUser, User, UserPayload } from "../../../lib/api";
+import { AdminStatusTag, getAdminStatusAntStyle } from "../../shared/components/admin-status";
 import type { ColumnsType, TablePaginationConfig } from "antd/es/table";
 
 const { Title, Text } = Typography;
 
 // Role definitions - matching backend enum values
 const ROLES = [
-  { value: 0, label: "Buyer", color: "blue" },
-  { value: 1, label: "Seller", color: "green" },
-  { value: 2, label: "Admin", color: "red" },
+  { value: 0, label: "Buyer", status: "buyer" },
+  { value: 1, label: "Seller", status: "seller" },
+  { value: 2, label: "Admin", status: "admin" },
 ];
 
 interface UserFormData extends UserPayload {
@@ -119,7 +120,7 @@ export function UsersPage() {
       password: values.password || undefined,
       firstName: values.firstName,
       lastName: values.lastName,
-      phone: values.phone || undefined,
+      phone: (values.phone ?? "").trim(),
       roles: values.roles && values.roles.length > 0 ? values.roles : undefined,
     };
     mutation.mutate({ id: editing ?? undefined, data: userData });
@@ -207,7 +208,11 @@ export function UsersPage() {
           {(record.roles ?? [0]).map((role: number) => {
             const roleDef = ROLES.find((r) => r.value === role);
             return (
-              <Tag key={role} color={roleDef?.color ?? "default"}>{roleDef?.label ?? "Unknown"}</Tag>
+              <AdminStatusTag
+                key={role}
+                status={roleDef?.status ?? "neutral"}
+                label={roleDef?.label ?? "Unknown"}
+              />
             );
           })}
         </Space>
@@ -379,7 +384,14 @@ export function UsersPage() {
             </Col>
           </Row>
 
-          <Form.Item name="phone" label="Phone">
+          <Form.Item
+            name="phone"
+            label="Phone"
+            rules={[
+              { required: true, message: "Please enter phone number" },
+              { whitespace: true, message: "Phone number cannot be empty" },
+            ]}
+          >
             <Input placeholder="Phone number" />
           </Form.Item>
 
@@ -410,23 +422,16 @@ export function UsersPage() {
                 const role = ROLES.find((r) => r.value === value);
                 return (
                   <Tag
-                    color={role?.color}
+                    closable={closable}
+                    onClose={onClose}
                     style={{
+                      ...getAdminStatusAntStyle(role?.status ?? "neutral"),
                       marginRight: 3,
-                      padding: "0 8px",
-                      fontSize: 12,
-                      lineHeight: "22px",
-                      height: 22,
-                      display: "inline-flex",
-                      alignItems: "center",
-                      borderRadius: 4,
                       maxWidth: 90,
                       overflow: "hidden",
                       textOverflow: "ellipsis",
                       whiteSpace: "nowrap",
                     }}
-                    closable={closable}
-                    onClose={onClose}
                   >
                     {label}
                   </Tag>

@@ -34,6 +34,7 @@ import { Upload, Image as ImageIcon, FolderTree, Loader2 } from "lucide-react";
 import { Button } from "../../ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui/tabs";
 import { toast } from "sonner";
+import { AdminStatusTag } from "../../shared/components/admin-status";
 import type { ColumnsType } from "antd/es/table";
 import {
   Category,
@@ -382,9 +383,9 @@ export function CategoriesPage() {
               width: 110,
               render: (_, r) =>
                 r.isCore ? (
-                  <Tag color="blue">Core</Tag>
+                  <AdminStatusTag status="core" />
                 ) : (
-                  <Tag color="purple">Collection</Tag>
+                  <AdminStatusTag status="collection" />
                 ),
             },
             {
@@ -509,9 +510,9 @@ export function CategoriesPage() {
       key: "parent",
       width: 150,
       render: (_, record) => {
-        if (!record.parentCategoryId) return <Tag color="default">Root</Tag>;
+        if (!record.parentCategoryId) return <AdminStatusTag status="root" />;
         const parent = categories.find((c) => c.categoryId === record.parentCategoryId);
-        return <Tag>{parent?.categoryName ?? `#${record.parentCategoryId}`}</Tag>;
+        return <Tag style={{ fontWeight: 600 }}>{parent?.categoryName ?? `#${record.parentCategoryId}`}</Tag>;
       },
     },
     {
@@ -520,9 +521,9 @@ export function CategoriesPage() {
       width: 120,
       render: (_, record) =>
         record.isCore ? (
-          <Tag color="blue">Core</Tag>
+          <AdminStatusTag status="core" />
         ) : (
-          <Tag color="purple">Collection</Tag>
+          <AdminStatusTag status="collection" />
         ),
       filters: [
         { text: "Core", value: "core" },
@@ -817,9 +818,9 @@ export function CategoriesPage() {
                           <span>{opt?.label}</span>
                           <Space size={4}>
                             {opt?.isCore ? (
-                              <Tag color="blue">Core</Tag>
+                              <AdminStatusTag status="core" />
                             ) : (
-                              <Tag color="purple">Collection</Tag>
+                              <AdminStatusTag status="collection" />
                             )}
                             {opt?.slug && (
                               <code className="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">

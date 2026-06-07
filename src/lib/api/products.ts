@@ -253,7 +253,7 @@ const mapProduct = (product: any): Product => {
     images,
     weightKg: product?.weightKg ?? product?.WeightKg,
     dimensionsCm: product?.dimensionsCm ?? product?.DimensionsCm,
-    status: product?.status ?? product?.Status,
+    status: (product?.status ?? product?.Status)?.toLowerCase(),
     isSuspended: product?.isSuspended ?? product?.IsSuspended ?? false,
     viewCount: product?.viewCount ?? product?.ViewCount ?? 0,
     categoryId,
@@ -368,6 +368,11 @@ export const fetchProductVariants = async (productId: number): Promise<ProductSk
 
 export const fetchProductSkusByProductId = async (productId: number): Promise<ProductSku[]> => {
   const res = await api.get<ApiResponse<any>>(`/products/${productId}/skus?pageNumber=1&pageSize=100`);
+  return extractItems(unwrapData(res.data)).map(mapProductSku);
+};
+
+export const fetchAdminProductSkusByProductId = async (productId: number): Promise<ProductSku[]> => {
+  const res = await api.get<ApiResponse<any>>(`/products/admin/${productId}/skus?pageNumber=1&pageSize=100`);
   return extractItems(unwrapData(res.data)).map(mapProductSku);
 };
 

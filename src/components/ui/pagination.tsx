@@ -32,7 +32,7 @@ export function Pagination({
   };
 
   return (
-    <div className={`flex items-center justify-between py-4 ${className}`}>
+    <div className={`w-full p-4 ${className}`}>
       <AntPagination
         current={current}
         pageSize={pageSize}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ExternalLink,
@@ -34,7 +34,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../ui/select";
-import { ScrollArea } from "../../ui/scroll-area";
+import { Pagination, paginateData } from "../../ui/pagination";
+import { AdminStatusBadge } from "../../shared/components/admin-status";
 import { api } from "../../../lib/api/client";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -104,16 +105,16 @@ const fetchQueues = async (): Promise<RabbitQueue[]> => {
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
 
-const statusBg = (s?: string) => {
-  if (s === "healthy")  return "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200/60 dark:border-emerald-900/60";
-  if (s === "degraded") return "bg-amber-50 dark:bg-amber-950/30 border-amber-200/60 dark:border-amber-900/60";
-  return "bg-rose-50 dark:bg-rose-950/30 border-rose-200/60 dark:border-rose-900/60";
+const healthBorderColor = (s?: string) => {
+  if (s === "healthy") return "#22c55e";
+  if (s === "degraded") return "#f59e0b";
+  return "#ef4444";
 };
 
 const statusText = (s?: string) => {
-  if (s === "healthy")  return "text-emerald-700 dark:text-emerald-400";
-  if (s === "degraded") return "text-amber-700 dark:text-amber-400";
-  return "text-rose-700 dark:text-rose-400";
+  if (s === "healthy")  return "text-green-700 dark:text-green-400";
+  if (s === "degraded") return "text-yellow-700 dark:text-yellow-400";
+  return "text-red-700 dark:text-red-400";
 };
 
 const statusAccent = (s?: string) => {
@@ -129,7 +130,7 @@ const statusDot = (s?: string) => (
 );
 
 const statusIcon = (s?: string) => {
-  const cls = `size-5 ${s === "healthy" ? "text-emerald-600" : s === "degraded" ? "text-amber-600" : "text-rose-600"}`;
+  const cls = `size-7 ${s === "healthy" ? "text-green-600" : s === "degraded" ? "text-yellow-600" : "text-red-600"}`;
   if (s === "healthy")  return <CheckCircle className={cls} />;
   if (s === "degraded") return <AlertTriangle className={cls} />;
   return <XCircle className={cls} />;
@@ -141,19 +142,38 @@ const serviceIconBg = (name: string) => {
   return "bg-violet-500/10 text-violet-600 dark:text-violet-400";
 };
 
-const serviceIcon = (name: string) => {
-  if (name === "database") return <Database className="size-5" />;
-  if (name === "rabbitmq") return <Wifi className="size-5" />;
-  return <Server className="size-5" />;
+const serviceLabel = (name: string) => {
+  if (name === "database") return "Database";
+  if (name === "rabbitmq") return "RabbitMQ";
+  if (name === "api") return "API";
+  return name.charAt(0).toUpperCase() + name.slice(1);
 };
 
-const levelColor = (level: string) => {
-  const l = level.toLowerCase();
-  if (l === "error" || l === "fatal") return "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/20";
-  if (l === "warning")                return "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20";
-  if (l === "information")            return "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/20";
-  return "bg-muted text-muted-foreground border-border";
+const serviceIcon = (name: string) => {
+  if (name === "database") return <Database className="size-6" />;
+  if (name === "rabbitmq") return <Wifi className="size-6" />;
+  return <Server className="size-6" />;
 };
+
+function MonitoringSectionHeader({
+  title,
+  description,
+  action,
+}: {
+  title: string;
+  description: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between border-b pb-4">
+      <div className="space-y-1">
+        <CardTitle className="text-xl font-semibold">{title}</CardTitle>
+        <p className="text-sm text-muted-foreground">{description}</p>
+      </div>
+      {action}
+    </CardHeader>
+  );
+}
 
 const levelLabel = (level: string) => {
   const l = level.toLowerCase();
@@ -169,7 +189,9 @@ const levelLabel = (level: string) => {
 function HealthCheckTab() {
   const [logLevel, setLogLevel]   = useState("all");
   const [logSearch, setLogSearch] = useState("");
-  const [logLimit]                = useState(100);
+  const [logLimit]                = useState(300);
+  const [logPage, setLogPage]     = useState(1);
+  const [logPageSize, setLogPageSize] = useState(25);
 
   const {
     data: health, isLoading: healthLoading, isFetching: healthFetching, isError: healthError, refetch: refetchHealth, dataUpdatedAt,
@@ -207,6 +229,16 @@ function HealthCheckTab() {
     return l.message.toLowerCase().includes(q) || (l.sourceContext ?? "").toLowerCase().includes(q);
   });
 
+  useEffect(() => {
+    setLogPage(1);
+  }, [logSearch, logLevel]);
+
+  const safeLogPage = Math.min(
+    logPage,
+    Math.max(1, Math.ceil(filteredLogs.length / logPageSize) || 1),
+  );
+  const pagedLogs = paginateData(filteredLogs, safeLogPage, logPageSize);
+
   const counts = logsData?.counts ?? {};
   const errorCount = (counts["Error"] ?? 0) + (counts["Fatal"] ?? 0);
 
@@ -214,18 +246,23 @@ function HealthCheckTab() {
     <div className="space-y-6">
 
       {/* ── Status banner ──────────────────────────────────────────────── */}
-      <Card className={`${statusBg(health?.status)}`}>
-        <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            {statusIcon(health?.status)}
+      <Card
+        className="border bg-background"
+        style={{ borderLeftWidth: 4, borderLeftColor: healthBorderColor(health?.status) }}
+      >
+        <CardContent className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-muted/50">
+              {statusIcon(health?.status)}
+            </span>
             <div>
-              <p className={`text-sm font-semibold ${statusText(health?.status)}`}>
+              <p className={`text-lg font-semibold ${statusText(health?.status)}`}>
                 System {healthLoading ? "checking…" : healthError ? "unreachable" : health?.status}
                 {!healthLoading && !healthError && health && (
-                  <span className="ml-2 text-xs font-normal opacity-70">v{health.version}</span>
+                  <span className="ml-2 text-sm font-normal text-muted-foreground">v{health.version}</span>
                 )}
               </p>
-              <p className="text-xs text-muted-foreground mt-0.5">
+              <p className="text-sm text-muted-foreground mt-1">
                 {healthLoading
                   ? "Running health checks…"
                   : healthError
@@ -260,23 +297,23 @@ function HealthCheckTab() {
           </Card>
         ))}
         {!healthLoading && health?.checks.map((check) => (
-          <Card key={check.name}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium capitalize">{check.name}</CardTitle>
-              <span className={serviceIconBg(check.name).split(" ").filter(c => c.startsWith("text-")).join(" ")}>
+          <Card key={check.name} className="overflow-hidden">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 p-6 pb-2">
+              <CardTitle className="text-base font-semibold">{serviceLabel(check.name)}</CardTitle>
+              <span className={`inline-flex size-10 items-center justify-center rounded-full ${serviceIconBg(check.name)}`}>
                 {serviceIcon(check.name)}
               </span>
             </CardHeader>
-            <CardContent>
-              <div className="flex items-baseline gap-2">
-                <span className={`text-2xl font-bold capitalize ${statusText(check.status)}`}>
+            <CardContent className="p-6 pt-2 text-center">
+              <div className="flex items-baseline justify-center gap-3">
+                <span className={`text-3xl font-semibold capitalize ${statusText(check.status)}`}>
                   {check.status}
                 </span>
-                <span className="text-xs text-muted-foreground tabular-nums">
+                <span className="text-sm text-muted-foreground tabular-nums">
                   {check.durationMs.toFixed(1)} ms
                 </span>
               </div>
-              <p className="text-xs text-muted-foreground mt-1">{check.description}</p>
+              <p className="text-sm text-muted-foreground mt-2">{check.description}</p>
               {check.error && (
                 <p className="text-xs text-rose-600 dark:text-rose-400 mt-1 truncate" title={check.error}>
                   {check.error}
@@ -300,141 +337,157 @@ function HealthCheckTab() {
 
       {/* ── Message Queue ───────────────────────────────────────────────── */}
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-          <div>
-            <CardTitle>Message Queue</CardTitle>
-            <p className="text-xs text-muted-foreground mt-0.5">RabbitMQ · auto-refreshes every 15 s</p>
-          </div>
-          <a
-            href="http://localhost:15672"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline font-medium"
-          >
-            Open Console <ExternalLink className="size-3" />
-          </a>
-        </CardHeader>
-        <CardContent className="p-0">
-          {/* Inline KPI strip */}
-          <div className="grid grid-cols-3 border-y divide-x">
-            <div className="p-4">
-              <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
-                <Activity className="size-3.5 text-blue-600" /> Pending
+        <MonitoringSectionHeader
+          title="Message Queue"
+          description={
+            <>
+              RabbitMQ · auto-refreshes every 15 s · console login{" "}
+              <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-sm">guest</code> /{" "}
+              <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-sm">guest</code>
+            </>
+          }
+          action={
+            <a
+              href="http://localhost:15672"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline font-semibold shrink-0"
+            >
+              Open Console <ExternalLink className="size-4" />
+            </a>
+          }
+        />
+        <CardContent className="space-y-6">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="rounded-lg border bg-muted/50 p-6 text-center">
+              <div className="flex items-center justify-center gap-3 text-sm text-muted-foreground font-semibold">
+                <span className="inline-flex size-10 items-center justify-center rounded-full bg-blue-500/10">
+                  <Activity className="size-5 text-blue-600" />
+                </span>
+                Pending messages
               </div>
-              <p className="text-xl font-bold tabular-nums mt-1">
+              <p className="text-3xl font-semibold tabular-nums mt-3">
                 {queuesLoading ? "…" : totalMessages.toLocaleString()}
               </p>
             </div>
-            <div className="p-4">
-              <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
-                <CheckCircle className="size-3.5 text-emerald-600" /> Consumers
+            <div className="rounded-lg border bg-muted/50 p-6 text-center">
+              <div className="flex items-center justify-center gap-3 text-sm text-muted-foreground font-semibold">
+                <span className="inline-flex size-10 items-center justify-center rounded-full bg-green-500/10">
+                  <CheckCircle className="size-5 text-green-600" />
+                </span>
+                Consumers
               </div>
-              <p className="text-xl font-bold tabular-nums mt-1">
+              <p className="text-3xl font-semibold tabular-nums mt-3">
                 {queuesLoading ? "…" : totalConsumers}
               </p>
             </div>
-            <div className="p-4">
-              <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
-                <Wifi className="size-3.5 text-violet-600" /> Queues
+            <div className="rounded-lg border bg-muted/50 p-6 text-center">
+              <div className="flex items-center justify-center gap-3 text-sm text-muted-foreground font-semibold">
+                <span className="inline-flex size-10 items-center justify-center rounded-full bg-purple-500/10">
+                  <Wifi className="size-5 text-purple-600" />
+                </span>
+                Queues
               </div>
-              <p className="text-xl font-bold tabular-nums mt-1">
+              <p className="text-3xl font-semibold tabular-nums mt-3">
                 {queuesLoading ? "…" : queues.length}
               </p>
             </div>
           </div>
 
           {queuesLoading ? (
-            <div className="py-10 text-center text-muted-foreground text-sm">
+            <div className="py-10 text-center text-muted-foreground text-sm rounded-lg border border-dashed">
               <Loader2 className="size-5 mx-auto mb-2 animate-spin opacity-40" />
               Loading queues…
             </div>
           ) : queues.length === 0 ? (
-            <div className="py-10 text-center text-muted-foreground text-sm px-6">
+            <div className="py-10 text-center text-muted-foreground text-sm px-6 rounded-lg border border-dashed">
               <Wifi className="size-8 mx-auto mb-2 opacity-30" />
               <p className="font-medium text-foreground">No queue data available</p>
               <p className="text-xs mt-1">Cannot reach RabbitMQ Management API on port 15672.</p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead>Queue</TableHead>
-                  <TableHead>Messages</TableHead>
-                  <TableHead>Consumers</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {queues.map((q) => {
-                  const st = q.consumers > 0 ? "healthy" : q.messages > 0 ? "degraded" : "idle";
-                  return (
-                    <TableRow key={q.name} className="hover:bg-muted/40 transition-colors">
-                      <TableCell className="font-mono text-sm py-2.5">{q.name}</TableCell>
-                      <TableCell className="tabular-nums text-sm">{(q.messages ?? 0).toLocaleString()}</TableCell>
-                      <TableCell className="tabular-nums text-sm">{q.consumers ?? 0}</TableCell>
-                      <TableCell>
-                        <span className="inline-flex items-center gap-1.5 text-sm">
-                          {statusDot(st === "idle" ? "healthy" : st)}
-                          <span className="capitalize">{st}</span>
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <a
-                          href={`http://localhost:15672/#/queues/%2F/${encodeURIComponent(q.name)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
-                        >
-                          View <ExternalLink className="size-3" />
-                        </a>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+            <div className="rounded-md border overflow-hidden">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="text-sm font-semibold p-4">Queue</TableHead>
+                    <TableHead className="text-center text-sm font-semibold p-4">Messages</TableHead>
+                    <TableHead className="text-center text-sm font-semibold p-4">Consumers</TableHead>
+                    <TableHead className="text-center text-sm font-semibold p-4">Status</TableHead>
+                    <TableHead className="text-right text-sm font-semibold p-4">Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {queues.map((q) => {
+                    const st = q.consumers > 0 ? "healthy" : q.messages > 0 ? "degraded" : "idle";
+                    return (
+                      <TableRow key={q.name} className="hover:bg-muted/40 transition-colors">
+                        <TableCell className="font-mono text-base p-4">{q.name}</TableCell>
+                        <TableCell className="text-center tabular-nums text-base p-4">{(q.messages ?? 0).toLocaleString()}</TableCell>
+                        <TableCell className="text-center tabular-nums text-base p-4">{q.consumers ?? 0}</TableCell>
+                        <TableCell className="text-center p-4">
+                          <span className="inline-flex items-center justify-center gap-2 text-base font-semibold">
+                            {statusDot(st === "idle" ? "healthy" : st)}
+                            <span className="capitalize">{st}</span>
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <a
+                            href={`http://localhost:15672/#/queues/%2F/${encodeURIComponent(q.name)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                          >
+                            View <ExternalLink className="size-3" />
+                          </a>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </CardContent>
       </Card>
 
       {/* ── System Logs ─────────────────────────────────────────────────── */}
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-          <div>
-            <CardTitle>System Logs</CardTitle>
-            <p className="text-xs text-muted-foreground mt-0.5">Live · last 300 entries · auto-refreshes every 15 s</p>
-          </div>
-          {errorCount > 0 && (
-            <Badge className="bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/20 font-medium">
-              <AlertTriangle className="size-3 mr-1" />
-              {errorCount} error{errorCount !== 1 ? "s" : ""}
-            </Badge>
-          )}
-        </CardHeader>
+        <MonitoringSectionHeader
+          title="System Logs"
+          description="Live · last 300 entries · auto-refreshes every 15 s"
+          action={
+            errorCount > 0 ? (
+              <Badge className="bg-red-500/10 text-red-700 dark:text-red-400 border font-semibold">
+                <AlertTriangle className="size-4 mr-1" />
+                {errorCount} error{errorCount !== 1 ? "s" : ""}
+              </Badge>
+            ) : undefined
+          }
+        />
 
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-6">
           {/* Inline log-level KPI strip — clickable for filter */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {(["Information", "Warning", "Error", "Fatal"] as const).map((lvl) => {
               const isSelected = logLevel === lvl;
               const colorClass =
                 lvl === "Information" ? "text-blue-600 dark:text-blue-400"
-                : lvl === "Warning" ? "text-amber-600 dark:text-amber-400"
-                : "text-rose-600 dark:text-rose-400";
+                : lvl === "Warning" ? "text-yellow-600 dark:text-yellow-400"
+                : "text-red-600 dark:text-red-400";
               return (
                 <button
                   key={lvl}
-                  className={`text-left rounded-lg border p-3 transition-all hover:bg-muted/50 ${
+                  className={`text-left rounded-lg border p-4 transition-all hover:bg-muted/50 ${
                     isSelected ? "ring-2 ring-primary border-primary/50" : ""
                   }`}
                   onClick={() => setLogLevel(isSelected ? "all" : lvl)}
                   aria-pressed={isSelected}
                 >
-                  <p className={`text-xl font-bold tabular-nums ${colorClass}`}>
+                  <p className={`text-3xl font-semibold tabular-nums ${colorClass}`}>
                     {counts[lvl] ?? 0}
                   </p>
-                  <p className="text-xs text-muted-foreground font-medium mt-0.5">{levelLabel(lvl)}</p>
+                  <p className="text-sm text-muted-foreground font-semibold mt-1">{levelLabel(lvl)}</p>
                 </button>
               );
             })}
@@ -469,14 +522,14 @@ function HealthCheckTab() {
 
           {/* Log table */}
           <div className="rounded-md border">
-            <ScrollArea className="h-[420px]">
+            <div className="overflow-y-auto h-[500px]">
               {logsLoading ? (
-                <div className="py-10 text-center text-muted-foreground text-sm">
+                <div className="p-8 text-center text-muted-foreground text-sm">
                   <Loader2 className="size-5 mx-auto mb-2 animate-spin opacity-40" />
                   Loading logs…
                 </div>
               ) : filteredLogs.length === 0 ? (
-                <div className="py-12 text-center text-muted-foreground text-sm px-6">
+                <div className="p-8 text-center text-muted-foreground text-sm px-6">
                   <Activity className="size-8 mx-auto mb-2 opacity-30" />
                   <p className="font-medium text-foreground">No log entries</p>
                   <p className="text-xs mt-1">Interact with the app to generate logs.</p>
@@ -485,32 +538,30 @@ function HealthCheckTab() {
                 <Table>
                   <TableHeader className="sticky top-0 bg-background z-10">
                     <TableRow className="hover:bg-transparent">
-                      <TableHead className="w-[110px]">Time</TableHead>
-                      <TableHead className="w-[80px]">Level</TableHead>
-                      <TableHead>Message</TableHead>
-                      <TableHead className="w-[160px]">Source</TableHead>
+                      <TableHead className="w-[120px] text-sm font-semibold p-4">Time</TableHead>
+                      <TableHead className="w-[90px] text-sm font-semibold p-4">Level</TableHead>
+                      <TableHead className="text-sm font-semibold p-4">Message</TableHead>
+                      <TableHead className="w-[180px] text-sm font-semibold p-4">Source</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filteredLogs.map((log) => (
+                    {pagedLogs.map((log) => (
                       <TableRow key={log.id} className="hover:bg-muted/40 transition-colors">
-                        <TableCell className="font-mono text-xs text-muted-foreground whitespace-nowrap py-2">
+                        <TableCell className="font-mono text-sm text-muted-foreground whitespace-nowrap p-4">
                           {new Date(log.timestamp).toLocaleTimeString()}
                         </TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className={`text-xs font-medium border ${levelColor(log.level)}`}>
-                            {levelLabel(log.level)}
-                          </Badge>
+                        <TableCell className="p-4">
+                          <AdminStatusBadge status={log.level.toLowerCase()} label={levelLabel(log.level)} />
                         </TableCell>
-                        <TableCell className="text-sm max-w-[420px]">
+                        <TableCell className="text-base max-w-[420px] p-4">
                           <p className="truncate" title={log.message}>{log.message}</p>
                           {log.exception && (
-                            <p className="text-xs text-rose-600 dark:text-rose-400 truncate mt-0.5 font-mono" title={log.exception}>
+                            <p className="text-sm text-red-600 dark:text-red-400 truncate mt-1 font-mono" title={log.exception}>
                               {log.exception.split("\n")[0]}
                             </p>
                           )}
                         </TableCell>
-                        <TableCell className="text-xs text-muted-foreground font-mono truncate max-w-[160px]" title={log.sourceContext ?? ""}>
+                        <TableCell className="text-sm text-muted-foreground font-mono truncate max-w-[180px] p-4" title={log.sourceContext ?? ""}>
                           {log.sourceContext?.split(".").pop() ?? "—"}
                         </TableCell>
                       </TableRow>
@@ -518,7 +569,20 @@ function HealthCheckTab() {
                   </TableBody>
                 </Table>
               )}
-            </ScrollArea>
+            </div>
+            {filteredLogs.length > 0 && (
+              <Pagination
+                current={safeLogPage}
+                pageSize={logPageSize}
+                total={filteredLogs.length}
+                onChange={(page, size) => {
+                  setLogPage(page);
+                  setLogPageSize(size);
+                }}
+                pageSizeOptions={[10, 25, 50, 100]}
+                className="border-t"
+              />
+            )}
           </div>
         </CardContent>
       </Card>
@@ -538,31 +602,36 @@ function GrafanaSection() {
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-start justify-between gap-3">
-        <div>
-          <CardTitle>Grafana Dashboard</CardTitle>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Loki-backed log analytics &amp; NFR metrics · served from {GRAFANA_BASE}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setIframeKey((k) => k + 1);
-              setIframeError(false);
-            }}
-          >
-            <RefreshCw className="size-4 mr-2" /> Refresh
-          </Button>
-          <Button asChild size="sm">
-            <a href={GRAFANA_BASE} target="_blank" rel="noopener noreferrer">
-              <ExternalLink className="size-4 mr-2" /> Open Grafana
+      <MonitoringSectionHeader
+        title="Grafana Dashboard"
+        description={
+          <>
+            Loki-backed log analytics &amp; NFR metrics · served from{" "}
+            <a href={GRAFANA_BASE} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+              {GRAFANA_BASE}
             </a>
-          </Button>
-        </div>
-      </CardHeader>
+          </>
+        }
+        action={
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setIframeKey((k) => k + 1);
+                setIframeError(false);
+              }}
+            >
+              <RefreshCw className="size-4 mr-2" /> Refresh
+            </Button>
+            <Button asChild size="sm">
+              <a href={GRAFANA_BASE} target="_blank" rel="noopener noreferrer">
+                <ExternalLink className="size-4 mr-2" /> Open Grafana
+              </a>
+            </Button>
+          </div>
+        }
+      />
       <CardContent>
         {iframeError ? (
           <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
@@ -591,7 +660,7 @@ function GrafanaSection() {
             src={GRAFANA_DASHBOARD_URL}
             title="Grafana – ECommerce API Dashboard"
             className="w-full rounded-lg border-0"
-            style={{ height: "70vh", minHeight: 560 }}
+            style={{ height: "75vh", minHeight: 640 }}
             onError={() => setIframeError(true)}
             allow="fullscreen"
           />
@@ -607,8 +676,8 @@ export function MonitoringPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-semibold tracking-tight">System Monitoring</h2>
-        <p className="text-muted-foreground">
+        <h2 className="text-3xl font-semibold">System Monitoring</h2>
+        <p className="text-base text-muted-foreground mt-1">
           Live health checks, message queue status, and application logs
         </p>
       </div>

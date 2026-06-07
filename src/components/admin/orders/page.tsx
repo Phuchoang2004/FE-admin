@@ -4,12 +4,13 @@ import { ShoppingCart, TrendingUp, DollarSign, Clock, Package, Search, Filter, E
 import { Card, CardContent, CardHeader, CardTitle } from "../../ui/card";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
-import { Badge } from "../../ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "../../ui/dialog";
 import { Separator } from "../../ui/separator";
 import { getAllOrders, getAdminOrder, type OrderSummaryDto, type OrderDto } from "../../../lib/api/orders";
+import { Pagination } from "../../ui/pagination";
+import { AdminStatusBadge } from "../../shared/components/admin-status";
 
 const fmtVND = (n: number) =>
   new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(Math.round(n));
@@ -41,35 +42,13 @@ function formatVariantDescription(raw?: string | null): string | null {
   }
 }
 
-const STATUS_COLORS: Record<string, string> = {
-  created: "bg-gray-500/10 text-gray-700 dark:text-gray-400",
-  confirmed: "bg-blue-500/10 text-blue-700 dark:text-blue-400",
-  processing: "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400",
-  shipped: "bg-purple-500/10 text-purple-700 dark:text-purple-400",
-  delivered: "bg-green-500/10 text-green-700 dark:text-green-400",
-  cancelled: "bg-red-500/10 text-red-700 dark:text-red-400",
-};
-
-// Payment status pill — Paid = green, Unpaid = yellow. Inline padding so the
-// text always has side space (like the order status badge).
-const PAYMENT_PILL: Record<string, { label: string; bg: string; fg: string }> = {
-  pending: { label: "Unpaid", bg: "#fef9c3", fg: "#a16207" },
-  processing: { label: "Processing", bg: "#dbeafe", fg: "#1d4ed8" },
-  completed: { label: "Paid", bg: "#dcfce7", fg: "#15803d" },
-  failed: { label: "Payment Failed", bg: "#fee2e2", fg: "#b91c1c" },
-  refunded: { label: "Refunded", bg: "#f3e8ff", fg: "#7e22ce" },
-};
 
 function PaymentPill({ status }: { status: string }) {
-  const cfg = PAYMENT_PILL[status] ?? { label: status, bg: "#e5e7eb", fg: "#4b5563" };
-  return (
-    <span
-      className="inline-flex items-center rounded-md text-xs font-medium"
-      style={{ padding: "0.25rem 0.625rem", backgroundColor: cfg.bg, color: cfg.fg }}
-    >
-      {cfg.label}
-    </span>
-  );
+  if (status === "failed") {
+    return <AdminStatusBadge status="failed" label="Payment Failed" />;
+  }
+  const label = status === "completed" ? "paid" : status === "pending" ? "unpaid" : status;
+  return <AdminStatusBadge status={label} />;
 }
 
 function OrderDetailDialog({ orderId }: { orderId: number }) {
@@ -95,7 +74,7 @@ function OrderDetailDialog({ orderId }: { orderId: number }) {
               <div>
                 <p className="text-muted-foreground">Status</p>
                 <div className="flex flex-col items-start gap-1">
-                  <Badge className={STATUS_COLORS[order.status] ?? ""}>{order.status}</Badge>
+                  <AdminStatusBadge status={order.status} />
                   <PaymentPill status={order.paymentStatus} />
                 </div>
               </div>
@@ -136,18 +115,18 @@ function OrderDetailDialog({ orderId }: { orderId: number }) {
 
 export function OrdersPage() {
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["admin-orders", page],
-    queryFn: () => getAllOrders(page, 20),
+    queryKey: ["admin-orders", page, pageSize],
+    queryFn: () => getAllOrders(page, pageSize),
   });
 
   const orders: OrderSummaryDto[] = data?.items ?? [];
   const totalCount = data?.totalCount ?? 0;
-  const totalPages = Math.ceil(totalCount / 20);
 
   const filtered = orders.filter((o) => {
     const matchSearch = o.orderNumber.toLowerCase().includes(search.toLowerCase());
@@ -237,7 +216,7 @@ export function OrdersPage() {
                     <TableCell className="font-mono text-sm">{order.orderNumber}</TableCell>
                     <TableCell><div className="flex items-center gap-1"><Package className="size-4 text-muted-foreground" /><span>{order.totalItems}</span></div></TableCell>
                     <TableCell className="font-medium">{fmtVND(order.totalAmount)}</TableCell>
-                    <TableCell><Badge className={STATUS_COLORS[order.status] ?? ""}>{order.status}</Badge></TableCell>
+                    <TableCell><AdminStatusBadge status={order.status} /></TableCell>
                     <TableCell><PaymentPill status={order.paymentStatus} /></TableCell>
                     <TableCell className="text-muted-foreground text-sm">{new Date(order.createdAt).toLocaleDateString()}</TableCell>
                     <TableCell>
@@ -255,26 +234,16 @@ export function OrdersPage() {
               </TableBody>
             </Table>
           </div>
-          {orders.length > 0 && (
-            <div className="flex justify-center items-center gap-2 mt-4 text-sm text-muted-foreground">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</Button>
-              <span>Page</span>
-              <Input
-                type="number"
-                min={1}
-                max={Math.max(totalPages, 1)}
-                key={page}
-                defaultValue={page}
-                onKeyDown={(e) => {
-                  if (e.key !== "Enter") return;
-                  const v = Math.trunc(Number((e.target as HTMLInputElement).value));
-                  if (Number.isFinite(v) && v >= 1) setPage(Math.min(v, Math.max(totalPages, 1)));
-                }}
-                className="h-8 w-16 text-center"
-              />
-              <span>of {Math.max(totalPages, 1)} · {totalCount} order{totalCount === 1 ? "" : "s"}</span>
-              <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Next</Button>
-            </div>
+          {totalCount > 0 && (
+            <Pagination
+              current={page}
+              pageSize={pageSize}
+              total={totalCount}
+              onChange={(nextPage, nextSize) => {
+                setPage(nextPage);
+                setPageSize(nextSize);
+              }}
+            />
           )}
         </CardContent>
       </Card>

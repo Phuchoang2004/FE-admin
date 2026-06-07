@@ -1,4 +1,5 @@
-export { StatusBadge } from "./status-badge";
+export { StatusBadge, AdminStatusBadge, AdminStatusTag, resolveAdminStatus } from "./admin-status";
+export type { AdminStatusTone } from "./admin-status";
 export { EmptyState } from "./empty-state";
 export { LoadingSpinner } from "./loading-spinner";
 export { ThemeToggle } from "./theme-toggle";

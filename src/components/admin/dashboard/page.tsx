@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Users, ShoppingBag, DollarSign, Package,
@@ -9,6 +10,9 @@ import {
   Tooltip, ResponsiveContainer, PieChart, Pie, Cell,
 } from "recharts";
 import { getAdminDashboard } from "../../../lib/api/statistics";
+import { Pagination, paginateData } from "../../ui/pagination";
+
+const TOP_LIST_PAGE_SIZE = 5;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -41,6 +45,9 @@ const ORDER_STATUS_COLORS = [
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export function DashboardPage() {
+  const [topSellersPage, setTopSellersPage] = useState(1);
+  const [topProductsPage, setTopProductsPage] = useState(1);
+
   const { data, isLoading, isError } = useQuery({
     queryKey: ["admin-dashboard"],
     queryFn: () => getAdminDashboard(30),
@@ -65,6 +72,19 @@ export function DashboardPage() {
   }
 
   const { revenue, orders, users, products, topSellers, topProducts, revenueTrend } = data;
+
+  const safeTopSellersPage = Math.min(
+    topSellersPage,
+    Math.max(1, Math.ceil(topSellers.length / TOP_LIST_PAGE_SIZE) || 1),
+  );
+  const safeTopProductsPage = Math.min(
+    topProductsPage,
+    Math.max(1, Math.ceil(topProducts.length / TOP_LIST_PAGE_SIZE) || 1),
+  );
+  const pagedTopSellers = paginateData(topSellers, safeTopSellersPage, TOP_LIST_PAGE_SIZE);
+  const pagedTopProducts = paginateData(topProducts, safeTopProductsPage, TOP_LIST_PAGE_SIZE);
+  const topSellersRankOffset = (safeTopSellersPage - 1) * TOP_LIST_PAGE_SIZE;
+  const topProductsRankOffset = (safeTopProductsPage - 1) * TOP_LIST_PAGE_SIZE;
 
   const trendChartData = revenueTrend.map((p) => ({
     date: new Date(p.date).toLocaleDateString("en", { month: "short", day: "numeric" }),
@@ -247,24 +267,38 @@ export function DashboardPage() {
           </CardHeader>
           <CardContent>
             {topSellers.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-8 text-center">No seller data yet.</p>
+              <p className="text-sm text-muted-foreground p-8 text-center">No seller data yet.</p>
             ) : (
-              <div className="space-y-3">
-                {topSellers.map((seller, i) => (
-                  <div key={seller.sellerId} className="flex items-center gap-3">
-                    <span className="text-sm text-muted-foreground w-5 text-right shrink-0">{i + 1}</span>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium truncate">{seller.sellerName}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {seller.totalOrders} orders · {seller.totalProductsSold} units
-                      </p>
+              <>
+                <div className="space-y-3">
+                  {pagedTopSellers.map((seller, i) => (
+                    <div key={seller.sellerId} className="flex items-center gap-3">
+                      <span className="text-sm text-muted-foreground w-5 text-right shrink-0">
+                        {topSellersRankOffset + i + 1}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium truncate">{seller.sellerName}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {seller.totalOrders} orders · {seller.totalProductsSold} units
+                        </p>
+                      </div>
+                      <span className="text-sm font-semibold text-primary shrink-0">
+                        {fmtCurrency(seller.totalRevenue)}
+                      </span>
                     </div>
-                    <span className="text-sm font-semibold text-primary shrink-0">
-                      {fmtCurrency(seller.totalRevenue)}
-                    </span>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+                {topSellers.length > TOP_LIST_PAGE_SIZE && (
+                  <Pagination
+                    current={safeTopSellersPage}
+                    pageSize={TOP_LIST_PAGE_SIZE}
+                    total={topSellers.length}
+                    onChange={(page) => setTopSellersPage(page)}
+                    showSizeChanger={false}
+                    className="border-t"
+                  />
+                )}
+              </>
             )}
           </CardContent>
         </Card>
@@ -279,29 +313,43 @@ export function DashboardPage() {
           </CardHeader>
           <CardContent>
             {topProducts.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-8 text-center">No product data yet.</p>
+              <p className="text-sm text-muted-foreground p-8 text-center">No product data yet.</p>
             ) : (
-              <div className="space-y-3">
-                {topProducts.slice(0, 8).map((product, i) => (
-                  <div key={product.productId} className="flex items-center gap-3">
-                    <span className="text-sm text-muted-foreground w-5 text-right shrink-0">{i + 1}</span>
-                    {product.thumbnailUrl && (
-                      <img
-                        src={product.thumbnailUrl}
-                        alt={product.productName}
-                        className="size-8 rounded object-cover shrink-0"
-                      />
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium truncate">{product.productName}</p>
-                      <p className="text-xs text-muted-foreground">{product.unitsSold} units sold</p>
+              <>
+                <div className="space-y-3">
+                  {pagedTopProducts.map((product, i) => (
+                    <div key={product.productId} className="flex items-center gap-3">
+                      <span className="text-sm text-muted-foreground w-5 text-right shrink-0">
+                        {topProductsRankOffset + i + 1}
+                      </span>
+                      {product.thumbnailUrl && (
+                        <img
+                          src={product.thumbnailUrl}
+                          alt={product.productName}
+                          className="size-8 rounded object-cover shrink-0"
+                        />
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium truncate">{product.productName}</p>
+                        <p className="text-xs text-muted-foreground">{product.unitsSold} units sold</p>
+                      </div>
+                      <span className="text-sm font-semibold text-primary shrink-0">
+                        {fmtCurrency(product.revenue)}
+                      </span>
                     </div>
-                    <span className="text-sm font-semibold text-primary shrink-0">
-                      {fmtCurrency(product.revenue)}
-                    </span>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+                {topProducts.length > TOP_LIST_PAGE_SIZE && (
+                  <Pagination
+                    current={safeTopProductsPage}
+                    pageSize={TOP_LIST_PAGE_SIZE}
+                    total={topProducts.length}
+                    onChange={(page) => setTopProductsPage(page)}
+                    showSizeChanger={false}
+                    className="border-t"
+                  />
+                )}
+              </>
             )}
           </CardContent>
         </Card>

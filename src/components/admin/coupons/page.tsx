@@ -18,6 +18,8 @@ import {
   type CouponDto, type CouponCreatePayload, type DiscountType,
 } from "../../../lib/api/coupons";
 import { toast } from "sonner";
+import { AdminStatusBadge } from "../../shared/components/admin-status";
+import { Pagination } from "../../ui/pagination";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -330,13 +332,14 @@ function DeleteConfirmDialog({ coupon, onClose }: { coupon: CouponDto; onClose: 
 export function CouponsPage() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [showCreate, setShowCreate] = useState(false);
   const [editCoupon, setEditCoupon] = useState<CouponDto | null>(null);
   const [deletingCoupon, setDeletingCoupon] = useState<CouponDto | null>(null);
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["admin-coupons", page],
-    queryFn: () => getCoupons(page, 20),
+    queryKey: ["admin-coupons", page, pageSize],
+    queryFn: () => getCoupons(page, pageSize),
     staleTime: 60_000,
   });
 
@@ -493,24 +496,26 @@ export function CouponsPage() {
                           {fmtDate(coupon.validFrom)} → {fmtDate(coupon.validUntil)}
                         </TableCell>
                         <TableCell>
-                          {status === "active" ? (
-                            <Badge className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 border font-medium">
-                              <span className="size-1.5 rounded-full bg-emerald-500 mr-1.5" />
-                              Active
-                            </Badge>
-                          ) : status === "scheduled" ? (
-                            <Badge variant="outline" className="text-blue-600 dark:text-blue-400 border-blue-500/20 bg-blue-500/5 font-medium">
-                              Scheduled
-                            </Badge>
-                          ) : status === "expired" ? (
-                            <Badge variant="outline" className="text-rose-600 dark:text-rose-400 border-rose-500/20 bg-rose-500/5 font-medium">
-                              Expired
-                            </Badge>
-                          ) : (
-                            <Badge variant="outline" className="text-muted-foreground font-medium">
-                              Inactive
-                            </Badge>
-                          )}
+                          <AdminStatusBadge
+                            status={
+                              status === "active"
+                                ? "active"
+                                : status === "scheduled"
+                                ? "scheduled"
+                                : status === "expired"
+                                ? "expired"
+                                : "inactive"
+                            }
+                            label={
+                              status === "active"
+                                ? "Active"
+                                : status === "scheduled"
+                                ? "Scheduled"
+                                : status === "expired"
+                                ? "Expired"
+                                : "Inactive"
+                            }
+                          />
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-1">
@@ -543,22 +548,17 @@ export function CouponsPage() {
             </div>
           )}
 
-          {data && data.totalPages > 1 && (
-            <div className="flex items-center justify-between px-4 py-3 border-t text-sm text-muted-foreground">
-              <span>Page <span className="font-medium text-foreground">{page}</span> of {data.totalPages}</span>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline" size="sm"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => p - 1)}
-                >Previous</Button>
-                <Button
-                  variant="outline" size="sm"
-                  disabled={page >= data.totalPages}
-                  onClick={() => setPage((p) => p + 1)}
-                >Next</Button>
-              </div>
-            </div>
+          {data && data.totalCount > 0 && (
+            <Pagination
+              current={page}
+              pageSize={pageSize}
+              total={data.totalCount}
+              onChange={(nextPage, nextSize) => {
+                setPage(nextPage);
+                setPageSize(nextSize);
+              }}
+              className="border-t"
+            />
           )}
         </CardContent>
       </Card>
